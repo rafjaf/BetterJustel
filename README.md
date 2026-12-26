@@ -1,32 +1,75 @@
 # Better Justel
 
-## Concept
+Better Justel helps you read and annotate Belgian legislation on the [French-language Justel website](https://www.ejustice.just.fgov.be/cgi_loi/rech.pl?language=fr). Jump to an article, check an earlier version, or pick up where you left off with saved bookmarks and notes.
 
-This browser extension (available for [Chrome](https://chrome.google.com/webstore/detail/better-justel/jjknlnihcjeefjgdacaanbiedamibimp) and [Firefox](https://addons.mozilla.org/fr/firefox/addon/better-justel/)) takes the information publicly available on [Justel](https://www.ejustice.just.fgov.be/cgi_loi/rech.pl?language=fr), the Belgian database of consolidated legislation, and displays it in a more user-friendly experience.
+[Install for Chrome](https://chrome.google.com/webstore/detail/better-justel/jjknlnihcjeefjgdacaanbiedamibimp) · [Install for Firefox](https://addons.mozilla.org/fr/firefox/addon/better-justel/)
 
-IMPORTANCE NOTICE: If you are using the Firefox extension, the first time you will surf to Justel website, a blue dot will appear on the icon of the extension. You must right-click on the extension icon and grant it permission to always run on www.ejustice.fgov.be. Otherwise, the extension will not work.
+**Firefox setup** — On your first visit to Justel, look for a blue dot on the extension icon. Right-click the icon and allow Better Justel to always run on `www.ejustice.just.fgov.be`.
 
-![Screenshot 1](doc/screenshot1.png)
-
-![Screenshot 2](doc/screenshot2.png)
+![Judicial Code with Article 23 selected in the table of contents, two highlighted passages and starred articles](doc/reading.png)
 
 ## Features
 
-- On the search page, three buttons allow to easily select statutes, royal decrees or treaties as the nature of the act to be searched. The place on the page of the date of promulgation and the date of publication are swapped, because a search based on the date of promulgation is more common. By default, a search is based on the title of the act rather than its content to narrow down the results.
-- On the results page, each link opens the act in a new window by default.
-- The page on which each act is displayed is divided in three panes : the upper pane containing general information on the act; the left pane with a table of content; and the right pane displaying the content of the act. Each pane can be resized by hovering the mouse on the dividing line and dragging it.
-- In the info pane, the icon of a disk allows to download and automatically name the consolidated version of the act in PDF. The link "Clear storage" removes the act and its downloaded archives from the offline database, while preserving highlights. The link "Original Justel" shows the original page without the extension.
-- The left pane displays the internal structure of the acte based on its headings (Title, Chapter, Section, etc.) and allows to jump immediately to the relevant part of the act by clicking on an article. Its sticky toolbar has Collapse, Expand, Autoscroll, Previous, Next, Jump and Bookmarks icons, each with a tooltip. Autoscroll starts disabled until first enabled; its setting is remembered globally across acts and browser restarts. Enable it to follow the text in the table of contents, opening collapsed sections as needed. Its icon changes colour when enabled. Scrolling the table of contents does not scroll the text. Jump opens a styled dialog for an article number (including numbers such as 6ter or XV.125/5), then moves both panes to that article.
-- Bookmark articles using the star that appears beside their text. The star button in the left pane's toolbar switches between the table of contents and a list of bookmarked articles. Click an entry to jump to it, or its filled star to remove the bookmark. Each view keeps its scroll position; Collapse and Expand are disabled in bookmark view, and Jump returns to the table of contents. Bookmarks are saved with highlights and restored offline. The information pane uses the full width, with no floating bookmark dropdown.
-- Previous and Next, between Autoscroll and Jump, move through up to 30 navigation entries per text. Jump, bookmark navigation and explicit article selections in the TOC record both the article being read and the destination. Selecting a folder goes to its first article, including articles in nested sections; expanding a folder and pure autoscroll do not add entries. Consecutive duplicates are skipped. A new destination after Previous is appended to the end without discarding existing entries. Tooltips show the previous or next destination; unavailable directions are disabled. Navigation history is saved in extension-local storage, including offline use. Reopening a text restores the saved navigation history and cursor without jumping to the last reading position; Previous and Next navigate only when clicked. Article numbers keep entries attached when TOC IDs change; entries for articles no longer present are skipped.
-- In the right pane, the hierarchical level of each heading is reflected by appropriate styling. The content of each article is also analysed. The text is indented to make appear more clearly the internal structure (§, 1°, a), hyphen, etc.). The number of each article is shown in bold. Subparagraphs (alénas) are also automatically numbered in the margin of the article. These generated Al. labels are excluded when copying text, including formatted copies.
-- Modified and repealed articles have a backwards clock to the left of the bookmark star, visible when hovering or focusing the article. Click it to open a margin with the entry-into-force date (DD/MM/YYYY) and a version slider. Small tick marks show every available slider position, and the version count is visible beneath it. Hover over the slider to preview dates; move it to display an archived version. The date is centred between the clock and the bookmark star, which also has a tooltip. Earlier versions use the same bold numbering and indentation as the latest text, with a grey colour. While history is open, both the latest text and earlier versions have a vertical divider that keeps paragraph labels clear of the bookmark star. The margin controls remain visible while scrolling through the article. The "Archived version" label opens the selected archive in a new tab. Click the clock again to close the history and restore the latest text.
-- Article history downloads start only when the clock is clicked, which spins until the relevant archives are ready. The latest archive's modification sheet identifies which full snapshots are needed for that article, including modifications hidden by a later repeal. Insertion references also identify the pre-insertion snapshot when the modification sheet omits the new article; that snapshot explicitly indicates its absence. Downloaded archives are stored locally and shared between articles of the same act. Cached versions work offline; a newer act refreshes the archive index and reuses previously downloaded snapshots. Both "Clear storage" in the information pane and the popup's remove button clear the act's archives too.
-- Highlights and annotations remain attached to the latest text. Archived text can be selected and copied, but cannot be highlighted or annotated. Existing highlights return when the latest version is selected; case-law blocks are hidden while an archived version is displayed.
-- When text is selected within an article in the right page, a popup window appears and allows to highlight the text (in yellow, green, blue or red) or to underline it (in violet). To edit an existing highlight, click on it : the color of it can be changed by clicking on another color, or deleted by clicking on the white circle. A comment can also be inserted. The popup window can be closed by clicking elsewhere in the right pane. When a comment is added to highlighted text, this text is displayed in italic.
-- Highlights are stored in the local storage of the browser and are restored the next time the same act is displayed. Saved highlights can be managed with the commands available in the popup window shown when clicking on the icon of the extension. They can be exported in JSON format and imported again by pasting the content of the JSON file in the relevant input box. A daily backup to Dropbox can also be set up (access is limited to the app folder in Dropbox, no access to the rest of the Dropbox is granted).
-- Acts displayed are automatically stored in the browser local storage. The optional "Load stored acts immediately" setting opens a stored act without waiting for Justel, then checks for updates once per day in the background and reloads the online page only when a newer version exists. Stored acts can also be consulted offline: when no internet access is available, a user browsing to the ELI URL of a stored act will automatically be redirected to the offline version of it. A caption beside the title in the upper pane indicates "Act restored" in blue or "Act loaded from Justel" in red. The original ELI URL can be copied from the info pane. The list of stored acts can also be consulted by clicking on the icon of the extension (they are listed in chronological order). Highlights are also displayed and are editable when in offline mode.
-- Case law abstracts, downloaded from [Juportal Crawaler database](https://github.com/rafjaf/juportal_crawler/tree/main/data), are displayed under each article. Please note that these abstracts are in no way exhaustive, that important case law may be missing, that it may be misclassified or outdated and that it does not in any way replace a systematic research on Juportal and other databases. Never rely on this information, especially for professional use, without veryfing it personnally. Display of case law is experimental and is currently only open to beta testers.
+[Search](#search-by-title) · [Navigation](#navigate-an-act) · [Bookmarks and notes](#bookmark-and-annotate) · [Article history](#check-an-earlier-version) · [Offline reading](#read-offline) · [Case law](#case-law-beta)
+
+### Search by title
+
+Choose **Loi**, **AR** or **Traité** to narrow the search to statutes, royal decrees or treaties. Better Justel searches titles by default. Choose **Tout** to search the full text. The promulgation date comes before the publication date, and results open in new tabs.
+
+![Justel search form with Loi and Titre selected for the words “réformes institutionnelles”](doc/search.png)
+
+### Navigate an act
+
+Open the [special law of 8 August 1980](https://www.ejustice.just.fgov.be/eli/loi/1980/08/08/1980080801/justel) and use **Jump** to go to Article 6. The table of contents opens the relevant section, and the text pane indents each level of the list. You can also enter numbers such as `6ter` or `XV.125/5`.
+
+![Article 6 selected under Titre II, with Roman numerals and numbered provisions indented at different levels](doc/structured-text.png)
+
+- **Resize the panes** by dragging a divider. The top pane shows publication details and links to the Dutch text, the original Justel page and the consolidated PDF. Use the disk icon to download an automatically named PDF or **Copy ELI** to share the act’s address.
+- **Collapse** or **Expand** the table of contents. Select a heading to read its first article. Turn on **Autoscroll** to follow the text as you scroll. It starts off and remembers your preference across acts and browser restarts. Scrolling the table of contents alone leaves your reading position unchanged.
+- **Previous** and **Next** retrace up to 30 stops per act, including jumps, bookmark visits and table of contents selections. Hover to see the destination. Scrolling and expanding folders leave this history unchanged. Reopening an act restores the history without moving the text.
+- **Copy a passage** as plain or formatted text. The paragraph numbers added in the margin (`Al.`) stay out of the copy.
+
+### Bookmark and annotate
+
+Click the star beside an article to bookmark it. The toolbar star switches between the table of contents and your bookmarks. Select a bookmark to return to the article or click its filled star to remove it. Each list keeps its own scroll position.
+
+Select text to highlight it in yellow, green, blue or red, or underline it in violet. Click the passage again to add a note, change the colour or remove the highlight with the white circle. Click elsewhere in the text to close the editor. Annotated passages appear in italics.
+
+![Bookmarks for Articles 23, 24 and 28 alongside a sample note on Article 23 and the colour palette](doc/bookmarks-and-notes.png)
+
+### Check an earlier version
+
+Hover over or focus a modified or repealed article and click the clock beside the star. Move the slider to read an earlier version in grey. Each tick represents a version. Hover to preview its date or click **Archived version** to open the source in a new tab.
+
+In [Part I of the Judicial Code](https://www.ejustice.just.fgov.be/eli/loi/1967/10/10/1967101052/justel), the middle tick shows the wording of Article 23 that took effect on 1 November 2015. Compare it with the [current text above](#better-justel).
+
+![Article 23 with the version slider at 2 of 3, the date 01/11/2015 and the archived wording in grey](doc/article-history.png)
+
+Click the clock again to return to the latest text. You can copy archived wording. Highlights, notes and case law appear only on the latest version.
+
+<details>
+<summary>How Better Justel retrieves article history</summary>
+
+Better Justel starts downloading archives when you click the clock. It uses the latest archive’s modification sheet to identify relevant snapshots, including changes before a repeal. For inserted articles it also checks insertion references to find the snapshot before the article existed.
+
+Downloaded snapshots are shared across articles and work offline. When an act changes, Better Justel refreshes the index and reuses snapshots it already has.
+
+</details>
+
+### Read offline
+
+Better Justel automatically stores acts you open. Click the extension icon to filter saved acts by title or search Justel. When you are offline, visiting a saved act’s ELI address opens the local copy. You can still edit highlights and notes.
+
+![Better Justel popup listing two stored acts, the immediate loading setting and highlight backup options](doc/stored-acts.png)
+
+- **Act restored** in blue identifies a saved copy. **Act loaded from Justel** in red identifies a fresh download.
+- **Load stored acts immediately** opens the local copy at an extension URL and checks Justel for updates once a day in the background. A newer version triggers a reload. Use **Copy ELI** for the original address.
+- **Clear storage** in the top pane or the trash icon in the popup removes the act and its downloaded archives. Your highlights are preserved.
+- **Export all highlights** saves a JSON backup. Use **Import highlights** to restore it. Optional daily Dropbox backups use only the app’s folder.
+
+### Case law (beta)
+
+Beta testers can see case law abstracts from the [Juportal Crawler database](https://github.com/rafjaf/juportal_crawler/tree/main/data) beneath articles. Coverage is incomplete and abstracts may be outdated or misclassified. Always verify the decisions yourself and conduct a separate search on Juportal and other relevant databases.
 
 ## Terms and conditions
 
@@ -38,6 +81,7 @@ Additionnally, the use of this browser extension is governed by Belgian law and 
 
 ## Known bugs and limitations
 
+- If the **Loi**, **AR** and **Traité** shortcuts are missing on the search page, reload the page.
 - Better Justel enhances consolidated Justel acts. Moniteur publication pages (`/eli/.../moniteur`) retain their original layout and are not stored as consolidated acts.
 
 - For the time being, the extension only works with the French version of Justel, to the exclusion of the Dutch version.
