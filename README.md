@@ -10,7 +10,7 @@ Better Justel helps you read and annotate Belgian legislation on the [French-lan
 
 ## Features
 
-[Search](#search-by-title) · [Navigation](#navigate-an-act) · [Bookmarks and notes](#bookmark-and-annotate) · [Article history](#check-an-earlier-version) · [Offline reading](#read-offline) · [Case law](#case-law-beta)
+[Search](#search-by-title) · [Navigation](#navigate-an-act) · [Bookmarks and notes](#bookmark-and-annotate) · [Article history](#check-an-earlier-version) · [Offline reading](#read-offline)
 
 ### Search by title
 
@@ -66,10 +66,6 @@ Better Justel automatically stores acts you open. Click the extension icon to fi
 - **Load stored acts immediately** opens the local copy at an extension URL and checks Justel for updates once a day in the background. A newer version triggers a reload. Use **Copy ELI** for the original address.
 - **Clear storage** in the top pane or the trash icon in the popup removes the act and its downloaded archives. Your highlights are preserved.
 - **Export all highlights** saves a JSON backup. Use **Import highlights** to restore it. Optional daily Dropbox backups use only the app’s folder.
-
-### Case law (beta)
-
-Beta testers can see case law abstracts from the [Juportal Crawler database](https://github.com/rafjaf/juportal_crawler/tree/main/data) beneath articles. Coverage is incomplete and abstracts may be outdated or misclassified. Always verify the decisions yourself and conduct a separate search on Juportal and other relevant databases.
 
 ## Terms and conditions
 
