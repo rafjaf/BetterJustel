@@ -44,6 +44,8 @@
 	const {setupArticleHistory, clearArticleHistory} = BJ.historyModule(ctx);
 	Object.assign(ctx, {setupArticleHistory, clearArticleHistory});
 
+	Object.assign(ctx, BJ.legislationModule?.(ctx));
+
 	const {displayContent} = BJ.displayModule(ctx);
 
 	function showLoadingError() {

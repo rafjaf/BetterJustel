@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Better Justel",
   "description": "Improves Belgian eJustice Justel website",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "icons": {
     "16": "images/justice_scales_16.png",
     "32": "images/justice_scales_32.png",
@@ -45,6 +45,11 @@
         "scripts/content-analyse.js",
         "scripts/content-info.js",
         "scripts/content-history.js",
+        "scripts/legislative-urls.js",
+        "scripts/legislative-pdf.js",
+        "scripts/legislative-match.js",
+        "scripts/legislative-sources.js",
+        "scripts/content-legislation.js",
         "scripts/content-display.js",
         "scripts/content-highlights.js",
         "scripts/content-caselaw.js",
@@ -66,7 +71,19 @@
     }
   ],
   "host_permissions": [
-    "https://www.ejustice.just.fgov.be/*"
+    "https://www.ejustice.just.fgov.be/*",
+    "http://reflex.raadvst-consetat.be/*",
+    "https://www.dekamer.be/*",
+    "https://www.lachambre.be/*",
+    "https://www.senate.be/*",
+    "https://www.pfwb.be/*",
+    "https://archive.pfwb.be/*",
+    "https://www.parlement-wallonie.be/*",
+    "http://nautilus.parlement-wallon.be/*",
+    "http://www.weblex.irisnet.be/*",
+    "http://www.parlement.brussels/*",
+    "https://www.parlement.brussels/*",
+    "http://weblex.brussels/*"
   ],
   "optional_host_permissions": [
     "https://raw.githubusercontent.com/rafjaf/juportal_crawler/main/data/*"
@@ -83,6 +100,9 @@
       "images/jstree_throbber.gif",
       "images/save.png",
       "scripts/util.js",
+      "scripts/lib/pdfjs/pdf.min.mjs",
+      "scripts/lib/pdfjs/pdf.worker.min.mjs",
+      "scripts/lib/pdfjs/streams.mjs",
       "scripts/caselaw-agreement.js",
       "LICENSE"
     ],

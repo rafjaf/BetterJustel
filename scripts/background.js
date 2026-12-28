@@ -132,3 +132,53 @@ chrome.runtime.onMessage.addListener(function(message, sender, sendResponse) {
 		}
 	}
 });
+
+// In Chrome this file is the service worker. Firefox loads both scripts in order.
+if (typeof importScripts === "function") { importScripts("legislative-urls.js"); }
+
+async function parliamentaryRequest(raw) {
+	const url = BJ.legislativeURL(raw);
+	if (!url) { throw new Error("Unsupported parliamentary URL"); }
+	const response = await fetch(url, {
+		credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(25000)
+	});
+	const finalURL = BJ.legislativeURL(response.url);
+	if (!response.ok || !finalURL) { throw new Error("Parliamentary source unavailable (" + response.status + ")"); }
+	const limit = 32 * 1024 * 1024;
+	if (Number(response.headers.get("content-length")) > limit) { throw new Error("Document too large"); }
+	const reader = response.body.getReader();
+	const chunks = [];
+	let size = 0;
+	while (true) {
+		const {done, value} = await reader.read();
+		if (done) { break; }
+		size += value.length;
+		if (size > limit) {
+			await reader.cancel();
+			throw new Error("Document too large");
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+	if (new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-") {
+		// Chrome runtime messages use JSON. Encode in multiples of three bytes
+		// so there is no padding between chunks.
+		const parts = [];
+		for (let i = 0; i < size; i += 24576) {
+			parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
+		}
+		return {url: finalURL, pdf: parts.join("")};
+	}
+	let html;
+	try { html = new TextDecoder("utf-8", {fatal: true}).decode(bytes); }
+	catch (_) { html = new TextDecoder("windows-1252").decode(bytes); }
+	return {url: finalURL, html};
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	if (message?.action !== "legislativeDocument" || sender.id !== chrome.runtime.id) { return; }
+	parliamentaryRequest(message.url).then(sendResponse, error => sendResponse({error: error.message}));
+	return true;
+});

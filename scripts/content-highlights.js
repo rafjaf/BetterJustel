@@ -163,7 +163,9 @@ window.BJ.highlightsModule = function(ctx) {
 			return;
 		}
 		// Only process selection if it exists and within the same article
-		if (!s.isCollapsed && beginParentArticle.length && endParentArticle && beginParentArticle[0] == endParentArticle[0]) {
+		if (!s.isCollapsed && beginParentArticle.length && beginParentArticle[0] === endParentArticle[0]
+			&& !$(s.anchorNode).closest(".article-legislation").length
+			&& !$(s.focusNode).closest(".article-legislation").length) {
 			// Show toolbar
 			let relX = event.pageX + document.querySelector("div#content").scrollLeft - $(this).offset().left;
 			let relY = event.pageY + document.querySelector("div#content").scrollTop - $(this).offset().top;
@@ -282,7 +284,7 @@ window.BJ.highlightsModule = function(ctx) {
 				}
 				$(`annotation#${event.target.id}`).css({left: `${Math.min(relX - 5, $("div#content").width() - 200)}px`, top: `${relY - 130}px`}).show();
 			}
-			else if (event.target.nodeName == "A") {
+			else if (event.target.nodeName == "A" && !event.target.closest(".article-legislation")) {
 				// Activate the link;
 				if (event.target.closest("annotation")) {
 					event.preventDefault();

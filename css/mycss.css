@@ -1182,3 +1182,70 @@ div#content .article-has-history > .article-current-body > div:first-child,
 div#content .article-has-history > .article-history-body > div:first-child {
 	margin-top: 0;
 }
+
+/* Parliamentary sources below the article text. */
+.article-legislation {
+	grid-column: 2;
+	margin: 8px 0 14px;
+	padding-left: 11px;
+	border-left: 3px solid #7b8ea0;
+	font-size: 0.82rem;
+	line-height: 1.45;
+	color: #333;
+}
+.article-legislation > summary {
+	display: list-item;
+	width: fit-content;
+	padding: 4px 0;
+	cursor: pointer;
+	font-weight: bold;
+	color: #4a6785;
+}
+.article-legislation > summary:hover {
+	color: #2a4a6b;
+}
+.article-legislation-body {
+	padding: 4px 0 8px;
+	overflow-wrap: anywhere;
+}
+.article-legislation-body p {
+	margin: 0 0 6px;
+}
+.article-legislation-status {
+	color: #475569;
+}
+.article-legislation-status:empty {
+	margin: 0;
+}
+.article-legislation-source {
+	margin: 10px 0;
+}
+.article-legislation-source h3 {
+	margin: 0 0 2px;
+	font-size: inherit;
+}
+.article-legislation-number {
+	font-weight: bold;
+}
+.article-legislation-body ul {
+	margin: 4px 0 8px;
+	padding-left: 20px;
+	list-style: disc;
+}
+.article-legislation-body li + li {
+	margin-top: 4px;
+}
+body.better-justel .article-legislation a {
+	color: #355b80;
+	text-decoration: underline;
+}
+.article-legislation button {
+	cursor: pointer;
+}
+.article-historical > .article-legislation {
+	display: none;
+}
+.article-legislation-body summary {
+	cursor: pointer;
+	color: #475569;
+}

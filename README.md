@@ -10,7 +10,7 @@ Better Justel helps you read and annotate Belgian legislation on the [French-lan
 
 ## Features
 
-[Search](#search-by-title) · [Navigation](#navigate-an-act) · [Bookmarks and notes](#bookmark-and-annotate) · [Article history](#check-an-earlier-version) · [Offline reading](#read-offline)
+[Search](#search-by-title) · [Navigation](#navigate-an-act) · [Bookmarks and notes](#bookmark-and-annotate) · [Article history](#check-an-earlier-version) · [Legislative history](#trace-legislative-history) · [Offline reading](#read-offline)
 
 ### Search by title
 
@@ -56,6 +56,16 @@ Downloaded snapshots are shared across articles and work offline. When an act ch
 
 </details>
 
+### Trace legislative history
+
+Expand **Legislative history** below an article of a *loi*, *décret* or *ordonnance*, above any case law. The first search downloads the relevant parliamentary files and shows progress. Choose a page link to open a passage, or follow the dossier link to check the full record. For an amended article, the original act and the modifying acts appear in chronological order. A provision inserted later starts with the act that inserted it.
+
+Better Justel follows the Council of State’s refLex references, including the same-date modifying law under **Analyse** for separately codified texts. It looks up Justel’s amending article and compares sequences of words with the provisions in each draft. It uses the draft numbers to locate commentary, Council of State opinions, committee reports and amendments. This can find a provision under different numbers in a joint proposal, an *avant-projet* and a *projet*. Matching runs locally without an AI service.
+
+The extension needs access to the official sites for these requests. Some legacy refLex and regional archive links use unencrypted HTTP. The browser stores results and links in the current site's `localStorage`, so scripts on that site can also access them. Online Justel and the extension's offline page have separate caches. Clearing the act invalidates both. The extension shares downloads between articles while the page is open.
+
+**Retry** checks incomplete sources again. A site may block automatic downloads, including the Senate's verification page. In that case the panel retains the results already found and offers available links for manual checking.
+
 ### Read offline
 
 Better Justel automatically stores acts you open. Click the extension icon to filter saved acts by title or search Justel. When you are offline, visiting a saved act’s ELI address opens the local copy. You can still edit highlights and notes.
@@ -82,6 +92,7 @@ Additionnally, the use of this browser extension is governed by Belgian law and 
 
 - For the time being, the extension only works with the French version of Justel, to the exclusion of the Dutch version.
 - The HTML of some acts available on Justel is faulty and cannot therefore be displayed correctly.
+- Legislative history is a search aid. Verify the passages before relying on them. Support covers the Chamber and Senate, the Walloon Parliament, the Parliament of the French Community and the Brussels regional Parliament. Other assemblies, missing references, scans without text, large rewrites, unusual numbering and older dossiers can yield incomplete or incorrect matches. Searches consider up to 12 refLex dossier entries and 48 preliminary documents per source, with a 32 MiB limit per download.
 - Article history is limited to snapshots available in Justel and listed in its archive modification sheet. Separate commencement dates within one amendment do not necessarily have separate snapshots. The first version uses the act's general commencement date unless the article has its own amendment reference; unavailable dates are shown as "Date unknown".
 - This extension is still under development, has been vibe-coded with the help of AI and may therefore contain bugs or errors. Do not rely on it, especially for professionnal use, and always double-check the content of an act in official sources.
 - Do not hesitate to report any problem or suggested improvement, and/or to contribute to the source code.
@@ -101,6 +112,8 @@ It makes use of the following open source libraries :
 - jquery UI 1.21.1 &lt;https://jqueryui.com/&gt;
 - jquery resizable plugin 0.35 &lt;https://github.com/RickStrahl/jquery-resizable&gt;
 - jsTree 3.3.12 &lt;https://www.jstree.com/&gt;
+- [PDF.js 6.2.108](https://github.com/mozilla/pdf.js) (Apache 2.0), bundled from the legacy build of `pdfjs-dist`. The two modules import a local ReadableStream for Firefox content scripts.
+- [web-streams-polyfill 3.3.3](https://github.com/MattiasBuelens/web-streams-polyfill) (MIT)
 
 ## Release history
 - Version 0.1.2022.1116 : first version published online.
@@ -192,3 +205,6 @@ It makes use of the following open source libraries :
 	- added Previous and Next toolbar buttons with a saved navigation history of at most 30 entries per text
 	- record origins and destinations for Jump, bookmarks and explicit TOC selections, including the first article when selecting a folder; exclude autoscroll and folder expansion
 	- restore the navigation history and cursor on reopening without moving the reading position, skip unavailable articles, and preserve existing forward entries when adding a new navigation
+- Version 0.7.0
+	- added expandable Legislative history above case law, with chronological sources for original, inserted and amended provisions
+	- added local draft comparison, parliamentary dossier and passage links, progress, retry and cached results

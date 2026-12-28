@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Legislative history checks</title>
+<link rel="stylesheet" href="../css/mycss.css">
+<script src="../scripts/legislative-urls.js"></script>
+<script src="../scripts/content-legislation.js"></script>
+</head>
+<body class="better-justel">
+<div id="content"></div>
+<script>
+(async () => {
+	const checks = window.legislationChecks = [];
+	function check(name, passed) {
+		checks.push({name, passed: Boolean(passed)});
+		if (!passed) { throw new Error(name); }
+	}
+	async function waitFor(predicate) {
+		const deadline = Date.now() + 2000;
+		while (!predicate()) {
+			if (Date.now() > deadline) { throw new Error("Timed out waiting for legislative history"); }
+			await new Promise(resolve => setTimeout(resolve, 10));
+		}
+	}
+
+	const eli = "https://www.ejustice.just.fgov.be/eli/loi/2004/07/16/2004009511/justel";
+	const article = {
+		id: "art23", type: "article", text: "Art. 23.",
+		content: '<div><b>Art. 23.</b> <highlight id="saved">Latest text.</highlight></div>'
+			+ '<div>[<sup><a href="#t" title="&lt;L 2017-07-06/24, art. 88, 010; En vigueur : 03-08-2017&gt;">1</a></sup> Amended text.]</div>'
+			+ '<div>----------</div>'
+			+ '<div>(2)&lt;L <a href="article.pl?language=fr&amp;cn_search=2019031003">2019-03-10/03</a>, art. 24, 016; En vigueur : 01-01-2021&gt;</div>'
+			+ '<div>(1)&lt;L <a href="/cgi_loi/article.pl?language=fr&amp;cn_search=2017070624">2017-07-06/24</a>, art. 88, 010; En vigueur : 03-08-2017&gt;</div>'
+	};
+	const inserted = {
+		id: "art57_1", type: "article", text: "Art. 57/1. Recognitions",
+		content: '<div><b>Art. 57/1.</b> [<sup><a href="#t" title="&lt;Inséré par L 2022-07-20/06, art. 26, 017; En vigueur : 01-08-2022&gt;">1</a></sup>'
+			+ ' Inserted text.]<sup>1</sup></div>'
+	};
+	const annex = {id: "annex", type: "article", text: "Annexe", content: "<div>Annexe</div>"};
+	const act = {
+		eli, type: "loi", date: "2004-07-16", lastUpdate: "2026-06-22",
+		info: '<a href="http://reflex.raadvst-consetat.be/reflex/?page=chrono&amp;docid=87708">Conseil d’Etat</a>',
+		content: [{type: "heading", children: [article, inserted, annex]}]
+	};
+
+	const calls = [], listeners = [];
+	let generation = 0, simulatePartial = true, release;
+	const ctx = {
+		act,
+		getStorage: async key => key === "archive-reset-" + eli ? generation : null
+	};
+	window.chrome = {storage: {onChanged: {addListener: listener => listeners.push(listener)}}};
+	const documentURL = "https://www.lachambre.be/FLWB/pdf/51/1078/51K1078005.pdf";
+	const dossierURL = "https://www.lachambre.be/kvvcr/showpage.cfm?section=flwb";
+	BJ.findLegislation = async (source, progress) => {
+		calls.push(source.number);
+		progress("Checking parliamentary dossier");
+		if (source.number === "88" && simulatePartial) {
+			await new Promise(resolve => { release = resolve; });
+			return {dossiers: [{label: "Dossier 2259", url: dossierURL + "&dossierID=2259"}], documents: [], partial: true};
+		}
+		return {
+			dossiers: [{label: "Dossier 1078", url: dossierURL + "&dossierID=1078"}],
+			documents: [
+				{label: "Report", url: documentURL, passages: [{label: "p. 39", url: documentURL + "#page=39"}]},
+				{label: "Blocked link", url: "javascript:void(0)", passages: []}
+			], partial: false
+		};
+	};
+
+	const content = document.getElementById("content");
+	function mount(type = "loi") {
+		ctx.act.type = type;
+		content.replaceChildren();
+		for (const node of [article, inserted, annex]) {
+			const root = document.createElement("div");
+			root.id = "anchor_" + node.id;
+			root.className = "article";
+			root.innerHTML = node.content + '<div class="caselaw-block">Case law</div>';
+			content.append(root);
+		}
+		BJ.legislationModule(ctx).setupLegislativeHistory();
+		return content.querySelector("#anchor_art23 details");
+	}
+	const getStatus = panel => panel.querySelector("[role=status]").textContent;
+	try {
+		BJ.clearLegislativeCache(eli);
+		const sources = BJ.legislativeSources(act, article);
+		check("Source references are deduplicated and ordered by adoption date",
+			sources.map(source => source.number).join(",") === "23,88,24");
+		check("Current and modifying article numbers and dates are distinct",
+			sources[1].originalNumber === "23" && sources[1].amending && sources[1].date === "2017-07-06");
+		check("Original source includes the Reflex link and clean current article text",
+			sources[0].reflex.includes("docid=87708") && sources[0].text.includes("Amended text.") && !sources[0].text.includes("cn_search"));
+		const insertion = BJ.legislativeSources(act, inserted);
+		check("Inserted articles use the inserting act even without a footnote link",
+			insertion.length === 1 && insertion[0].number === "26" && insertion[0].insertion
+			&& insertion[0].url.includes("cn_search=2022072006"));
+		const insertedParagraph = BJ.legislativeSources(act, {
+			...inserted, content: inserted.content + "<p>Existing paragraph.</p>"
+		});
+		check("A partial insertion leaves the original article in the search",
+			insertedParagraph.length === 2 && !insertedParagraph[1].insertion);
+		const first = BJ.legislativeSources(act, {
+			text: "Article 1er. Finalité",
+			content: '<p>Article 1er. Texte.</p><p>&lt;AR 2013-04-04/01, art. 6&gt;</p>'
+		});
+		check("First article is normalized and royal decrees are excluded",
+			first.length === 1 && first[0].number === "1" && first[0].reflex.startsWith("http://"));
+		check("Regulations are excluded", !mount("arrete"));
+		check("Decrees and ordinances are included", mount("decret") && mount("ordonnance"));
+		let panel = mount();
+		check("Article panels begin collapsed above case law and exclude annexes",
+			!panel.open && panel.nextElementSibling.className === "caselaw-block" && content.querySelectorAll("details").length === 2);
+		check("The collapsed panels make no requests", calls.length === 0);
+		const saved = document.getElementById("saved");
+		panel.open = true;
+		await waitFor(() => release);
+		check("Completed groups remain visible while later sources are loading",
+			panel.querySelector("li a").textContent === "Report" && getStatus(panel).includes("2/3"));
+		release();
+		await waitFor(() => !panel.querySelector("button").hidden);
+		check("Successful source results have dossier and page links",
+			panel.querySelector("a[href$='#page=39']").target === "_blank" && !panel.querySelector("a[href^='javascript:']"));
+		check("Partial results retain the dossier and expose a retry",
+			panel.textContent.includes("Dossier 2259") && getStatus(panel).includes("incomplete"));
+		check("Opening the panel preserves existing highlights", document.getElementById("saved") === saved);
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("button") && !panel.querySelector("button").hidden);
+		check("A cached partial result keeps its links and waits for an explicit retry",
+			calls.join(",") === "23,88,24" && panel.textContent.includes("Dossier 2259"));
+		simulatePartial = false;
+		panel.querySelector("button").click();
+		await waitFor(() => getStatus(panel) === "");
+		check("Retry only checks the incomplete source", calls.join(",") === "23,88,24,88");
+
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("A new page restores results from local storage", calls.length === 4 && panel.querySelectorAll("li").length === 3);
+		const other = "better-justel-legislation:https://www.ejustice.just.fgov.be/other:example";
+		localStorage.setItem(other, "keep");
+		generation = Date.now();
+		for (const listener of listeners) { listener({["archive-reset-" + eli]: {newValue: generation}}, "local"); }
+		check("Clearing the act closes its panel and preserves another act", !panel.open && localStorage.getItem(other) === "keep");
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("Cleared results are searched again", calls.length === 7);
+
+		generation++;
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("A stale cache from another origin is ignored after clearing", calls.length === 10);
+
+		BJ.clearLegislativeCache(eli);
+		const getItem = Storage.prototype.getItem;
+		const setItem = Storage.prototype.setItem;
+		function blocked() { throw new Error("Storage blocked"); }
+		Storage.prototype.getItem = blocked;
+		Storage.prototype.setItem = blocked;
+		try {
+			panel = mount();
+			panel.open = true;
+			await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+			check("Search still works when local storage is unavailable", calls.length === 13 && panel.querySelectorAll("li").length === 3);
+		} finally {
+			Storage.prototype.getItem = getItem;
+			Storage.prototype.setItem = setItem;
+			localStorage.removeItem(other);
+		}
+	} catch (error) {
+		window.legislationError = error.message;
+		console.error(error);
+	} finally {
+		BJ.clearLegislativeCache(eli);
+		window.legislationDone = true;
+		document.title = window.legislationError ? "Legislative history checks failed" : "Legislative history checks passed";
+	}
+})();
+</script>
+</body>
+</html>

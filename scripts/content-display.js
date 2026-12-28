@@ -613,6 +613,8 @@ window.BJ.displayModule = function(ctx) {
 			.on("ready.jstree", async function (event, data) {
 				$(this).jstree("open_all");
 				await loadHighlights();
+				ctx.setupArticleHistory?.();
+				ctx.setupLegislativeHistory?.();
 				ctx.updateBookmarks();
 				navigationReady = true;
 				updateNavigationButtons();
@@ -682,9 +684,9 @@ window.BJ.displayModule = function(ctx) {
 			ctx.setStorage("tocAutoscroll", autoscroll);
 			if (autoscroll) { followText(); }
 		});
-		ctx.setupArticleHistory?.();
 		// Button to clear DB
 		$("a#clearDB").on("click", async function() {
+			BJ.clearLegislativeCache?.(ctx.act.eli);
 			await ctx.clearArticleHistory?.();
 			await ctx.setStorage(ctx.act.eli, {});
 			ctx.updateInfo[ctx.act.eli].act = false;

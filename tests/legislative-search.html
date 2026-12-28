@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Legislative search checks</title>
+<script src="../scripts/legislative-urls.js"></script>
+<script src="../scripts/legislative-match.js"></script>
+<script src="../scripts/legislative-sources.js"></script>
+<pre id="results"></pre>
+<script>
+(async () => {
+	const checks = window.searchChecks = [];
+	function check(name, passed) {
+		checks.push({name, passed: !!passed});
+		document.querySelector("#results").textContent += (passed ? "PASS " : "FAIL ") + name + "\n";
+		if (!passed) { throw new Error(name); }
+	}
+	const text = "Le tribunal de la famille est compétent pour connaître des demandes de reconnaissance de décisions judiciaires étrangères.";
+	const source = {number: "88", text, date: "2017-07-06"};
+	const doc = (kind, ...pages) => ({label: kind, url: "https://www.dekamer.be/FLWB/PDF/test.pdf", kind, pages});
+	const links = (input, ...docs) => BJ.matchLegislation(input, docs).flatMap(d => d.passages.map(p => p.label));
+	const bill = doc("bill", "Exposé des motifs\nArticle 88\nChangement de nom. Voir aussi l’article 84.",
+		"Article 84\nLes compétences familiales sont adaptées.",
+		"AVANT-PROJET DE LOI\nArt. 80\n" + text.replace("tribunal", "juge"),
+		"AVIS DU CONSEIL D’ÉTAT\nArticle 80\nObservation.\nArticle 84\nAutre observation.",
+		"PROJET DE LOI\nArt. 84\n" + text.replace("reconnaissance", "reconnais-\nsance") + "\nArt. 88\nUn autre objet.");
+	const matches = links(source, bill, doc("report", "Art. 84 et 85\nAdoptés."), doc("report", "Art. 81 à 86\nAdoptés."),
+		doc("amendment", "Art. 88\nAutre disposition. Voir aussi l’article 84."));
+	check("Independent preliminary and submitted numbering, including the Council opinion",
+		matches.length === 6 && matches[0].includes("84 · p. 2") && matches[1].includes("80 · p. 3")
+		&& matches[2].includes("80 · p. 4") && matches[3].includes("84 · p. 5"));
+	check("Grouped report headings work and inline references do not", matches[4].includes("84 et 85") && matches[5].includes("81–86"));
+	check("A repeated cross-reference alone does not qualify", !links(source,
+		doc("report", "Article 12\nVoir l’article 88 et l’article 88, § 2."), doc("opinion", "Art. 880\nAutre question.")).length);
+	check("An unrelated joint proposal cannot match by number", !links(source,
+		{...doc("bill", "Article 88\nDivers", "PROPOSITION DE LOI\nArt. 88\nAutre sujet."), joined: true}).length);
+	const joint = {...doc("bill", "Article 2071/23\nDiscussion", "PROPOSITION DE LOI\nArt. 2071/23. Autre titre\n" + text), joined: true};
+	check("A joint proposal can have a nested article number", links(source, joint).filter(p => p.includes("2071/23")).length === 2);
+	const late = links(source, doc("bill", "Article 88\nTransport.", "PROJET DE LOI\nArt. 88\nTransport."),
+		doc("amendment", "Art. 79/2 (nouveau)\nInsérer un article rédigé comme suit.\n" + text),
+		doc("report", "Art. 79/2 (nouveau)\nLa commission accepte cet amendement."));
+	check("An article first introduced by amendment displaces a misleading original number",
+		late.length === 2 && late.every(l => l.includes("79/2")));
+	check("Walloon sub-article amendment instruction", links({number: "2", text},
+		doc("amendment", "Amendement n° 1\nDans l’article 9, alinéa 1er, sub article 2 du projet de décret")).length === 1);
+	check("Untrusted origins and protocols are rejected", !BJ.legislativeURL("javascript:alert(1)") &&
+		!BJ.legislativeURL("https://www.senate.be.example.org/www/") && !BJ.legislativeURL("https://www.dekamer.be/other"));
+
+	// Reduced from the Senate table for 3-27. The PDF has no textContent.
+	const senate = `<table><tr><th>Numéro</th><th>Titre</th><th>Date</th></tr>
+	<tr><td><a href="/www/?MIval=publications/viewPub.html&amp;COLL=S&amp;LEG=3&amp;NR=27&amp;VOLGNR=1&amp;LANG=fr" title="3-27/1 (HTML)">3-27/1</a>
+	<a href="/www/webdriver?MItabObj=pdf&amp;MIcolObj=pdf&amp;MInamObj=pdfid&amp;MItypeObj=application/pdf&amp;MIvalObj=50331657" title="3-27/1 (PDF)"><img alt="3-27/1 (PDF)"></a></td><td>Proposition de loi</td><td>7/7/2003</td></tr>
+	<tr><td><a href="/www/?MIval=publications/viewPub.html&amp;COLL=S&amp;LEG=3&amp;NR=27&amp;VOLGNR=7&amp;LANG=fr">3-27/7</a>
+	<a href="/www/webdriver?MItabObj=pdf&amp;MIcolObj=pdf&amp;MInamObj=pdfid&amp;MItypeObj=application/pdf&amp;MIvalObj=50332607"><img alt="3-27/7 (PDF)"></a></td><td>Rapport fait au nom de la commission</td><td>20/4/2004</td></tr>
+	<tr><td><a href="https://www.lachambre.be/FLWB/pdf/51/1078/51K1078001.pdf">Ch. 51-1078/1</a></td><td>Projet transmis par le Sénat</td></tr></table>`;
+	const requests = [];
+	const directory = `<table><tr><td onclick="document.location.href='?page=parlement&amp;c=detail_get&amp;d=detail&amp;docid=45394'">Chambre</td><td>2012/13</td><td>2463</td></tr></table>`;
+	const chamber = `<table><tr><td><a href="/FLWB/PDF/53/2463/53K2463001.pdf">53K2463001</a> Projet de loi</td></tr>
+	<tr><td><a href="http://www.senate.be/www/?MIval=dossier&amp;LEG=3&amp;NR=27&amp;LANG=fr">51S0027001</a>Proposition de loi</td></tr></table>`;
+	let failPDF = false;
+	window.chrome = {runtime: {async sendMessage({url}) {
+		requests.push(url);
+		const params = new URL(url).searchParams;
+		const id = params.get("docid");
+		const html = html => ({url, html});
+		if (id === "124865" && params.get("tab") === "parlement") { return html("<b>Disabled</b>"); }
+		if (id === "124865") { return html('<a href="?tab=articles&docid=111">02/05/2019</a><a href="?tab=articles&docid=124855">11/07/2013</a>'); }
+		if (id === "124855") { return html(directory); }
+		if (id === "45394") { return html('<a href="http://www.dekamer.be/kvvcr/showpage.cfm?section=flwb">Ce document sur le site de l’assemblée</a>'); }
+		if (url.includes("dekamer.be/kvvcr/")) { return html(chamber); }
+		if (params.get("MIval") === "dossier") { return html(senate); }
+		if (params.get("MIvalObj") === "50331657") { return failPDF ? {error: "blocked"} : {pdf: "AQ=="}; }
+		if (params.get("MIvalObj") === "50332607") { return {pdf: "Ag=="}; }
+		if (params.get("VOLGNR") === "1") { return html("<h2>Développements</h2><h3>Article 27</h3><p>Une explication.</p>"); }
+		if (url.endsWith("53K2463001.pdf")) { return {pdf: "Aw=="}; }
+		throw new Error("Unexpected request " + url);
+	}}};
+	window.BetterJustelPDF = {extract: async bytes => bytes[0] === 2 ? ["Art. 27\nDiscussion"] :
+		["Développements\nArticle 27. — Compétence\nUn commentaire.", "PROPOSITION DE LOI\nArt. 27\n" + text]};
+	const wrapped = {number: "23", date: "2013-07-11", text, reflex: "http://reflex.raadvst-consetat.be/reflex/?docid=124865"};
+	const find = () => BJ.findLegislation(wrapped, () => {});
+	const [first, second] = await Promise.all([find(), find()]);
+	check("Analyse selects only the same-date enabling law", requests.some(u => u.includes("124855")) && !requests.some(u => u.includes("docid=111")));
+	check("Chamber and Senate discovery share in-flight downloads", requests.length === new Set(requests).size && second.documents.length === 3);
+	check("Senate icon PDFs are preferred, with physical page links", !first.partial &&
+		first.documents[1].passages[1].url.endsWith("50331657#page=2") && first.documents[2].passages[0].url.endsWith("50332607#page=1") &&
+		!requests.some(u => u.includes("VOLGNR=")));
+	BJ.resetLegislativeRequests();
+	failPDF = true;
+	const retry = await find();
+	check("Senate HTML publication is a fallback if the PDF fails", retry.documents.some(d =>
+		d.url.includes("VOLGNR=1") && d.passages.some(p => p.url.includes("#:~:text="))));
+	window.searchDone = true;
+})().catch(error => { window.searchError = error.stack; console.error(error); });
+</script>
