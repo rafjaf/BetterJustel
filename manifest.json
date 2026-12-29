@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Better Justel",
   "description": "Improves Belgian eJustice Justel website",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "icons": {
     "16": "images/justice_scales_16.png",
     "32": "images/justice_scales_32.png",
@@ -76,6 +76,8 @@
     "https://www.dekamer.be/*",
     "https://www.lachambre.be/*",
     "https://www.senate.be/*",
+    "https://web.archive.org/*",
+    "https://archive.org/*",
     "https://www.pfwb.be/*",
     "https://archive.pfwb.be/*",
     "https://www.parlement-wallonie.be/*",

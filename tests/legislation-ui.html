@@ -64,7 +64,7 @@
 		return {
 			dossiers: [{label: "Dossier 1078", url: dossierURL + "&dossierID=1078"}],
 			documents: [
-				{label: "Report", url: documentURL, passages: [{label: "p. 39", url: documentURL + "#page=39"}]},
+				{label: "Report", url: documentURL, passages: [{label: "Rapport · art. 23 · p. 39", url: documentURL + "#page=39"}]},
 				{label: "Blocked link", url: "javascript:void(0)", passages: []}
 			], partial: false
 		};
@@ -82,7 +82,7 @@
 			content.append(root);
 		}
 		BJ.legislationModule(ctx).setupLegislativeHistory();
-		return content.querySelector("#anchor_art23 details");
+		return document.getElementById("anchor_" + article.id).querySelector("details");
 	}
 	const getStatus = panel => panel.querySelector("[role=status]").textContent;
 	try {
@@ -115,6 +115,9 @@
 		check("Article panels begin collapsed above case law and exclude annexes",
 			!panel.open && panel.nextElementSibling.className === "caselaw-block" && content.querySelectorAll("details").length === 2);
 		check("The collapsed panels make no requests", calls.length === 0);
+		const hint = "Matches are estimated from the wording and numbering of each draft. Check the linked passages against the original documents.";
+		check("The estimate is a tooltip on the info icon alone",
+			panel.querySelector("summary .legislation-info").title === hint && !panel.querySelector("summary").title);
 		const saved = document.getElementById("saved");
 		panel.open = true;
 		await waitFor(() => release);
@@ -124,6 +127,12 @@
 		await waitFor(() => !panel.querySelector("button").hidden);
 		check("Successful source results have dossier and page links",
 			panel.querySelector("a[href$='#page=39']").target === "_blank" && !panel.querySelector("a[href^='javascript:']"));
+		const grid = panel.querySelector(".legislation-passages");
+		check("Only the page is linked in each passage row, with the full accessible label",
+			grid.children[0].textContent === "Rapport" && grid.children[1].textContent === "art. 23" &&
+			grid.querySelector("a").textContent === "p. 39" && grid.querySelector("a").ariaLabel === "Rapport · art. 23 · p. 39");
+		check("Modifications are labeled and no inline estimate is displayed",
+			panel.querySelectorAll("h3")[1].textContent.startsWith("Modification · ") && !panel.textContent.includes(hint));
 		check("Partial results retain the dossier and expose a retry",
 			panel.textContent.includes("Dossier 2259") && getStatus(panel).includes("incomplete"));
 		check("Opening the panel preserves existing highlights", document.getElementById("saved") === saved);
@@ -141,6 +150,42 @@
 		panel.open = true;
 		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
 		check("A new page restores results from local storage", calls.length === 4 && panel.querySelectorAll("li").length === 3);
+
+		const legacyKey = "better-justel-legislation:" + eli + ":23:old_node";
+		const legacy = {
+			schema: 1, generation,
+			fingerprint: JSON.stringify([act.lastUpdate, article.text, sources.map(({text, ...source}) => source)]),
+			results: sources.map(source => ({
+				dossiers: [{label: "Cached source " + source.number, url: dossierURL}],
+				documents: [{label: "Report", url: documentURL, passages: [{label: "p. 39", url: documentURL + "#page=39"}]}],
+				partial: false
+			}))
+		};
+		BJ.clearLegislativeCache(eli);
+		localStorage.setItem(legacyKey, JSON.stringify(legacy));
+		const previousArticle = {...article};
+		const previousUpdate = act.lastUpdate;
+		article.id = "art23_refreshed";
+		article.text = "Art. 23. Updated caption";
+		article.content = article.content.replace("Latest text.", "Updated wording.")
+			+ "<div>(3)&lt;L 2018-05-01/03, art. 55, 011; En vigueur : 01-06-2018&gt;</div>";
+		act.lastUpdate = "2026-07-01";
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("A Justel refresh reuses legacy searches and only looks up the new amending act",
+			calls.slice(4).join(",") === "55" && panel.querySelectorAll("li").length === 4
+			&& panel.textContent.includes("Cached source 23") && panel.textContent.includes("Cached source 24"));
+		localStorage.removeItem(legacyKey);
+		Object.assign(article, previousArticle, {id: "art23_refreshed_again"});
+		act.lastUpdate = "2026-08-01";
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("Migrated source entries work independently of the Justel node ID and update date",
+			calls.length === 5 && panel.querySelectorAll("li").length === 3);
+		act.lastUpdate = previousUpdate;
+
 		const other = "better-justel-legislation:https://www.ejustice.just.fgov.be/other:example";
 		localStorage.setItem(other, "keep");
 		generation = Date.now();
@@ -148,13 +193,13 @@
 		check("Clearing the act closes its panel and preserves another act", !panel.open && localStorage.getItem(other) === "keep");
 		panel.open = true;
 		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
-		check("Cleared results are searched again", calls.length === 7);
+		check("Cleared results are searched again", calls.length === 8);
 
 		generation++;
 		panel = mount();
 		panel.open = true;
 		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
-		check("A stale cache from another origin is ignored after clearing", calls.length === 10);
+		check("A stale cache from another origin is ignored after clearing", calls.length === 11);
 
 		BJ.clearLegislativeCache(eli);
 		const getItem = Storage.prototype.getItem;
@@ -166,12 +211,78 @@
 			panel = mount();
 			panel.open = true;
 			await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
-			check("Search still works when local storage is unavailable", calls.length === 13 && panel.querySelectorAll("li").length === 3);
+			check("Search still works when local storage is unavailable", calls.length === 14 && panel.querySelectorAll("li").length === 3);
 		} finally {
 			Storage.prototype.getItem = getItem;
 			Storage.prototype.setItem = setItem;
 			localStorage.removeItem(other);
 		}
+
+		BJ.clearLegislativeCache(eli);
+		legacy.generation = generation;
+		legacy.results[1].dossiers[0].url += "&legislat=55&dossierID=1806";
+		localStorage.setItem(legacyKey, JSON.stringify(legacy));
+		simulatePartial = true;
+		release = undefined;
+		const beforeRecheck = calls.length;
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => release);
+		check("The older Book 5 dossier is refreshed while its cached results remain visible",
+			calls.slice(beforeRecheck).join(",") === "88" && panel.querySelectorAll("li").length === 3);
+		release();
+		await waitFor(() => panel.querySelector("button") && !panel.querySelector("button").hidden);
+		check("An incomplete Book 5 refresh preserves earlier results", panel.querySelectorAll("li").length === 3
+			&& panel.textContent.includes("Dossier 2259"));
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("button") && !panel.querySelector("button").hidden);
+		check("The older Book 5 dossier is automatically rechecked once", calls.length === beforeRecheck + 1);
+		article.content = "<p>Art. 23. Original text.</p>";
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("An unmodified article omits the original act link and repeated article heading",
+			!panel.querySelector("h3, .article-legislation-number") && panel.querySelector("li a") && !panel.querySelector('a[href="' + eli + '"]'));
+		const beforeChange = calls.length;
+		article.content += '<p>---------- (1)&lt;L 2025-01-02/01, art. 6&gt;</p>';
+		article.id = "new_node";
+		act.lastUpdate = "2025-02-01";
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector("[role=status]") && getStatus(panel) === "");
+		check("A new modification leaves the earlier search untouched and restores the source headings",
+			calls.slice(beforeChange).join() === "6" && panel.querySelectorAll("h3").length === 2);
+
+		BJ.clearLegislativeCache(eli);
+		const archived = "https://web.archive.org/web/20260416140824id_/https://senate.be/www/webdriver?MIvalObj=50331657";
+		article.content = "<p>Art. 23. Original text.</p>";
+		BJ.findLegislation = async () => ({dossiers: [], documents: [
+			{label: "Sénat 3-27/1", url: archived,
+				passages: [{label: "Commentaire · art. 23 · p. 52", url: archived + "#page=52"}]},
+			{label: "Rapport", url: documentURL,
+				passages: [{label: "Rapport · art. 23 · p. 8", url: documentURL + "#page=8"}]}
+		]});
+		panel = mount();
+		panel.open = true;
+		await waitFor(() => panel.querySelector(".legislation-document"));
+		check("Archived results retain the Senate PDF link and link pages to the capture",
+			panel.querySelector(".legislation-document").textContent.includes("Wayback Machine") &&
+			panel.querySelector('a[href="https://www.senate.be/www/webdriver?MIvalObj=50331657"]') &&
+			panel.querySelector(".legislation-passages a").href === archived + "#page=52");
+		const numbers = panel.querySelectorAll(".legislation-passages > span:nth-child(2)");
+		check("Article numbers align across documents with different page number widths",
+			numbers[0].getBoundingClientRect().left === numbers[1].getBoundingClientRect().left);
+		const bounds = panel.getBoundingClientRect();
+		const line = document.elementFromPoint(bounds.left + 1, bounds.bottom - 5);
+		const page = panel.querySelector(".legislation-passages a");
+		const linkBox = page.getBoundingClientRect();
+		check("The vertical line reaches the bottom of the results without covering passage links",
+			line === panel.querySelector("summary") && document.elementFromPoint(linkBox.left + 2, linkBox.top + 5) === page);
+		line.click();
+		check("Clicking the line folds the panel", !panel.open);
+		line.click();
+		check("Reopening retains the same results", panel.open && panel.querySelector(".legislation-passages a") === page);
 	} catch (error) {
 		window.legislationError = error.message;
 		console.error(error);

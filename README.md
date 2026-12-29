@@ -58,13 +58,28 @@ Downloaded snapshots are shared across articles and work offline. When an act ch
 
 ### Trace legislative history
 
-Expand **Legislative history** below an article of a *loi*, *décret* or *ordonnance*, above any case law. The first search downloads the relevant parliamentary files and shows progress. Choose a page link to open a passage, or follow the dossier link to check the full record. For an amended article, the original act and the modifying acts appear in chronological order. A provision inserted later starts with the act that inserted it.
+Expand **Legislative history** below an article of a *loi*, *décret* or *ordonnance* to find the parliamentary documents that led to its wording. The panel sits above any case law. The first time you open it, Better Justel shows which documents and pages it is checking. Click anywhere along the vertical line on the left to fold the panel.
+
+Try Article 5.13 of [Book 5 of the Civil Code](https://www.ejustice.just.fgov.be/eli/loi/2022/04/28/2022A32058/justel). Under **55K1806001 · Proposition**, select **p. 22** to read the commentary or **p. 300** to see the proposed wording. The two **Rapport** entries lead to committee reports shared with Book 1.
+
+![Legislative history for Article 5.13 showing the proposal, Council of State opinion, amendments and two committee reports with page links](doc/legislative-history.png)
+
+Select a document title to open the full document or the parliamentary dossier to see the complete record. The article number in each row is the number used in that draft. It may differ from the final number. Matches are estimates, so check the linked passages in context. Hover over the info icon for a reminder.
+
+An unmodified article goes straight to the dossier and documents. For an amended article, the original act and each **Modification** appear in chronological order. A provision inserted later starts with the act that inserted it. When Justel adds a modification, the extension reuses saved searches and looks up the new source.
+
+If a document is unavailable, the panel keeps the matches it found. Select **Retry** to check incomplete sources again. For Senate documents, a **Wayback Machine** link opens an archived copy and **Senate PDF** opens the official file.
+
+<details>
+<summary>How Better Justel finds and saves parliamentary passages</summary>
 
 Better Justel follows the Council of State’s refLex references, including the same-date modifying law under **Analyse** for separately codified texts. It looks up Justel’s amending article and compares sequences of words with the provisions in each draft. It uses the draft numbers to locate commentary, Council of State opinions, committee reports and amendments. This can find a provision under different numbers in a joint proposal, an *avant-projet* and a *projet*. Matching runs locally without an AI service.
 
 The extension needs access to the official sites for these requests. Some legacy refLex and regional archive links use unencrypted HTTP. The browser stores results and links in the current site's `localStorage`, so scripts on that site can also access them. Online Justel and the extension's offline page have separate caches. Clearing the act invalidates both. The extension shares downloads between articles while the page is open.
 
-**Retry** checks incomplete sources again. A site may block automatic downloads, including the Senate's verification page. In that case the panel retains the results already found and offers available links for manual checking.
+If the Belgian Senate blocks access to a dossier or PDF, Better Justel sends that public Senate URL to the Internet Archive (`archive.org` and `web.archive.org`) to look for a saved copy. The Senate assigns PDF identifiers independently of document numbers. The extension reads them from the dossier table and includes a backup list for dossier 3-27. Missing captures and service outages can prevent automatic searches. The panel retains available links for manual checking.
+
+</details>
 
 ### Read offline
 
@@ -208,3 +223,9 @@ It makes use of the following open source libraries :
 - Version 0.7.0
 	- added expandable Legislative history above case law, with chronological sources for original, inserted and amended provisions
 	- added local draft comparison, parliamentary dossier and passage links, progress, retry and cached results
+- Version 0.7.1
+	- made the vertical line beside Legislative history clickable to fold or reopen the panel
+	- simplified legislative history headings and passage links and moved the matching note to an info tooltip
+	- retained previous searches when a new modifying law appears
+	- distinguished Civil Code books enacted on the same date, followed shared reports and improved article matching in opinions and amendments
+	- added Wayback Machine fallback for Senate dossiers and PDFs

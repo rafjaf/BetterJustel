@@ -8,6 +8,12 @@ globalThis.BJ = globalThis.BJ || {};
 	const unique = items => Array.from(new Map(items.map(item => [item.url, item])).values());
 	const reflex = "http://reflex.raadvst-consetat.be/reflex/";
 	const chrono = (id, tab) => reflex + "?page=chrono&c=detail_get&d=detail&docid=" + id + "&tab=" + tab + "&lang=fr";
+	// Published PDF object IDs from the 3-27 dossier table. These are not
+	// sequential. Use them only when neither copy of the table is readable.
+	const senateObjects = new Map([
+		["3-27", [50331657, 50332206, 50332394, 50332458, 50332482, 50332538,
+			50332607, 50332608, 50332636, 50332834, 50332912, 50332876]]
+	]);
 	const cache = new Map();
 	const queue = [];
 	let active = 0;
@@ -23,16 +29,49 @@ globalThis.BJ = globalThis.BJ || {};
 		queue.shift()().finally(() => { active--; next(); });
 	}
 
+	async function download(url) {
+		const request = url => chrome.runtime.sendMessage({action: "legislativeDocument", url});
+		const response = await request(url);
+		const target = new URL(url);
+		const record = BJ.senateRecord(target);
+		if (!record || response?.pdf || (record.startsWith("dossier:") &&
+			/MIvalObj=\d+|publications\/viewPub/i.test(response?.html))) { return response; }
+
+		// A verification page can also have HTTP status 200. Request the
+		// exact raw capture so PDF page numbers and relative links survive.
+		const available = await request("https://archive.org/wayback/available?url=" + encodeURIComponent(url));
+		let capture;
+		try { capture = JSON.parse(available?.html).archived_snapshots.closest; }
+		catch (_) { /* Request a nearest-date replay if the index is offline. */ }
+		let snapshot;
+		if (capture?.available && capture.status === "200" && typeof capture.url === "string") {
+			snapshot = BJ.legislativeURL(capture.url.replace(/^http:/, "https:").replace(/\/web\/(\d{14})\//, "/web/$1id_/"));
+		} else if (!available?.html) {
+			const timestamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+			snapshot = "https://web.archive.org/web/" + timestamp + "id_/" + url;
+		}
+		const sameRecord = href => {
+			const original = BJ.archivedSenateURL(href);
+			return original && BJ.senateRecord(original) === record;
+		};
+		if (!sameRecord(snapshot)) { return response; }
+		const archived = await request(snapshot);
+		if (sameRecord(BJ.legislativeURL(archived?.url))) { return archived; }
+		return {...response, snapshot};
+	}
+
 	async function read(url, progress) {
-		const response = await chrome.runtime.sendMessage({action: "legislativeDocument", url});
+		const response = await download(url);
 		if (response?.pdf) {
 			const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(response.pdf) :
 				Uint8Array.from(atob(response.pdf), c => c.charCodeAt(0));
 			const pages = await BetterJustelPDF.extract(bytes, progress);
 			if (!pages.some(p => /\p{L}{3}/u.test(p))) { throw new Error("No searchable text"); }
-			return {pages};
+			return {pages, url: response.url || url};
 		}
-		if (!response?.html) { throw new Error(response?.error || "No document"); }
+		if (!response?.html || (response.snapshot && BJ.senateRecord(new URL(url))?.startsWith("pdf:"))) {
+			throw Object.assign(new Error(response?.error || "No document"), {snapshot: response?.snapshot});
+		}
 		// Inert template: never execute external code or load embedded resources.
 		const template = document.createElement("template");
 		template.innerHTML = response.html;
@@ -110,7 +149,13 @@ globalThis.BJ = globalThis.BJ || {};
 		// tab. Restrict Analyse to the modifying law on the promulgation date.
 		const analysis = await load(chrono(id, "articles"));
 		const dates = links(analysis.root).filter(a => clean(a) === source.date?.split("-").reverse().join("/"));
-		const ids = new Set(dates.map(a => new URL(a.getAttribute("href"), reflex).searchParams.get("docid")));
+		// Books of the same code can be enacted on the same day. refLex
+		// puts the full title of each enabling law on the date's table cell.
+		const book = source.number.match(/^(\d+)\.\d/)?.[1];
+		const matching = book && dates.filter(a =>
+			a.closest("[title]")?.title.match(/\blivre\s+(\d+)(?:er)?\b/i)?.[1] === book);
+		const candidates = matching?.length ? matching : dates;
+		const ids = new Set(candidates.map(a => new URL(a.getAttribute("href"), reflex).searchParams.get("docid")));
 		for (const other of ids) {
 			if (other === id || !/^\d+$/.test(other)) { continue; }
 			const related = referrals((await load(chrono(other, "parlement"))).root);
@@ -134,7 +179,22 @@ globalThis.BJ = globalThis.BJ || {};
 		const type = {bill: /documents joints/i.test(title) ? "Document joint" : /proposition/i.test(title) ? "Proposition" : "Projet", report: "Rapport",
 			amendment: "Amendements", opinion: "Avis", adopted: "Texte adopté", annex: "Annexe"}[kind];
 		return {label: name + " · " + type, url, kind, transmitted: /transmis|.voqu. par le s.nat/i.test(title),
-			joined: /documents joints/i.test(title)};
+			joined: /documents joints/i.test(title), referral: /rapport\s*\(renvoi\)/i.test(title)};
+	}
+
+	// A Chambre RAPPORT (RENVOI) points to the shared reports filed under
+	// another dossier. Only follow explicit document references on that sheet.
+	function sharedReports(doc) {
+		const reports = new Map();
+		const origin = new URL(doc.url).origin;
+		for (const match of doc.pages[0].matchAll(/\bDOC\s+(\d{2})\s+(\d{4})\s*\/\s*(\d{3})\b/gi)) {
+			const [, leg, dossier, sequence] = match;
+			const code = leg + "K" + dossier + sequence;
+			if (doc.url.toUpperCase().endsWith(code + ".PDF")) { continue; }
+			const url = origin + "/FLWB/PDF/" + leg + "/" + dossier + "/" + code + ".pdf";
+			reports.set(url, publication(url, code, "Rapport"));
+		}
+		return [...reports.values()];
 	}
 
 	function chamber(root, base, result, docs) {
@@ -171,7 +231,7 @@ globalThis.BJ = globalThis.BJ || {};
 		}
 	}
 
-	function senate(root, base, docs) {
+	function senate(root, base, docs, references) {
 		let found = false;
 		// The numbered link opens HTML. The adjacent image-only link has
 		// the PDF object id, which cannot be derived from the dossier number.
@@ -185,6 +245,7 @@ globalThis.BJ = globalThis.BJ || {};
 			if (!pdf && !html) { continue; }
 			const doc = publication(pdf || html, "Sénat " + id, clean(row.cells[1]));
 			if (pdf && html) { doc.fallback = html; }
+			references.delete("Sénat " + id);
 			docs.set(doc.url, doc);
 			found = true;
 		}
@@ -247,7 +308,7 @@ globalThis.BJ = globalThis.BJ || {};
 			try {
 				const page = await load(url);
 				if (/senat/i.test(url)) {
-					if (!senate(page.root, url, docs)) { cache.delete(url); result.partial = true; }
+					if (!senate(page.root, url, docs, result.senate)) { cache.delete(url); result.partial = true; }
 				} else if (/dekamer|lachambre/.test(url)) {
 					chamber(page.root, url, result, docs);
 				} else if (url.includes("www.pfwb.be")) { federation(page, docs); }
@@ -255,6 +316,14 @@ globalThis.BJ = globalThis.BJ || {};
 			} catch (_) { result.partial = true; }
 		}
 		result.dossiers = unique(result.dossiers);
+		for (const [label, doc] of result.senate) {
+			const [, dossier, sequence] = label.match(/^Sénat (\d+-\d+)\/(\d+)$/) || [];
+			const id = senateObjects.get(dossier)?.[Number(sequence) - 1];
+			if (!id) { continue; }
+			const url = "https://www.senate.be/www/webdriver?MItabObj=pdf&MIcolObj=pdf&MInamObj=pdfid&MItypeObj=application/pdf&MIvalObj=" + id;
+			docs.set(url, {...doc, url, fallback: doc.url});
+			result.senate.delete(label);
+		}
 		const files = [...docs.values()].filter(d => d.kind !== "adopted");
 		if (!files.length || files.length > 48) { result.partial = true; }
 		return files.slice(0, 48);
@@ -270,12 +339,15 @@ globalThis.BJ = globalThis.BJ || {};
 		if (doc.fallback) {
 			try {
 				const file = await load(doc.url, progress);
-				if (file.pages) { return {...doc, pages: file.pages}; }
-			} catch (_) { /* Try the HTML publication in the same row. */ }
+				if (file.pages) { return {...doc, ...file}; }
+			} catch (error) {
+				// Retain the archive link for manual checking if the HTML also fails.
+				doc.snapshot = error.snapshot;
+			}
 			doc = {...doc, url: doc.fallback};
 		}
 		const response = await load(doc.url, progress);
-		if (response.pages) { return {...doc, pages: response.pages}; }
+		if (response.pages) { return {...doc, ...response}; }
 		if (!/senat/i.test(doc.url)) { cache.delete(doc.url); throw new Error("Expected PDF"); }
 		const {url} = response;
 		const root = response.root.cloneNode(true);
@@ -283,7 +355,7 @@ globalThis.BJ = globalThis.BJ || {};
 		if (pdf && !doc.fallback) {
 			try {
 				const file = await load(pdf, progress);
-				if (file.pages) { return {...doc, url: pdf, pages: file.pages}; }
+				if (file.pages) { return {...doc, ...file}; }
 			} catch (_) { /* The HTML text may still be accessible. */ }
 		}
 		root.querySelectorAll("br,p,h1,h2,h3,h4,h5,li").forEach(el => el.after("\n"));
@@ -306,10 +378,23 @@ globalThis.BJ = globalThis.BJ || {};
 				const status = "Reading " + doc.label + " (" + (index + 1) + "/" + files.length + ")";
 				progress(status);
 				try {
-					documents[index] = await parseDocument(doc, (page, total) => {
+					const parsed = await parseDocument(doc, (page, total) => {
 						if (page === 1 || page % 10 === 0) { progress(status + " · p. " + page + "/" + total); }
 					});
-				} catch (_) { result.partial = true; }
+					if (doc.referral) {
+						const reports = sharedReports(parsed);
+						if (!reports.length) { result.partial = true; }
+						for (const report of reports) {
+							if (files.some(file => file.url === report.url)) { continue; }
+							if (files.length >= 48) { result.partial = true; break; }
+							files.push(report);
+						}
+					} else {
+						documents[index] = parsed;
+					}
+				} catch (_) {
+					result.partial = true;
+				}
 			}
 		}
 		await Promise.all([worker(), worker()]);
@@ -322,11 +407,14 @@ globalThis.BJ = globalThis.BJ || {};
 		result.documents = BJ.matchLegislation(source, parsed);
 		// If Senate access fails, keep links from the Chamber for manual
 		// consultation. Do not claim to have identified a matching page.
-		if (!parsed.some(d => /senat/i.test(d.url))) {
-			for (const doc of result.senate.values()) {
-				if (doc.kind !== "adopted") {
-					result.dossiers.push({label: doc.label, url: doc.url, unverified: true});
-				}
+		for (const [i, doc] of files.entries()) {
+			if (!documents[i] && new URL(doc.url).hostname === "www.senate.be") {
+				result.senate.set(doc.label, doc);
+			}
+		}
+		for (const doc of result.senate.values()) {
+			if (doc.kind !== "adopted") {
+				result.dossiers.push({label: doc.label, url: doc.url, snapshot: doc.snapshot, unverified: true});
 			}
 		}
 		delete result.senate;

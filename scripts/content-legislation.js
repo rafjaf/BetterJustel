@@ -4,7 +4,7 @@ window.BJ = window.BJ || {};
 	"use strict";
 
 	const justel = "https://www.ejustice.just.fgov.be";
-	const cacheSchema = 1;
+	const cacheSchema = 2;
 	const cachePrefix = eli => "better-justel-legislation:" + eli + ":";
 	const resetKey = eli => "archive-reset-" + eli;
 	const actTypes = {L: "Loi", D: "Décret", DCG: "Décret", DRW: "Décret", DGV: "Décret",
@@ -79,7 +79,7 @@ window.BJ = window.BJ || {};
 				encodeURIComponent(reference.replace(/[-/]/g, ""));
 			const key = reference + ":" + number.toLowerCase();
 			const insertion = outerReferences.has(marker) && /^\s*ins[ée]r[ée]e?\s+par\s*$/i.test(kind);
-			const label = (insertion ? "Insertion" : "Amendment") + " · " + actTypes[type.toUpperCase()] + " " + reference;
+			const label = (insertion ? "Insertion" : "Modification") + " · " + actTypes[type.toUpperCase()] + " " + reference;
 			if (!references.has(key) || insertion) {
 				references.set(key, {url, date, number, text, originalNumber, amending: true, label, reference, insertion});
 			}
@@ -103,6 +103,47 @@ window.BJ = window.BJ || {};
 		catch (_) {}
 	}
 
+	function sourceCacheKey(articleKey, source) {
+		const reference = source.amending ? source.reference.toLowerCase() : "original";
+		return articleKey + ":source:" + JSON.stringify([reference, normalizedArticle(source.number).toLowerCase()]);
+	}
+
+	function legacyArticleResults(articleKey, article, generation) {
+		const results = new Map();
+		const prefix = articleKey.slice(0, -article.length);
+		try {
+			for (let i = 0; i < localStorage.length; i++) {
+				const key = localStorage.key(i);
+				if (!key?.startsWith(prefix) || !key.slice(prefix.length).toLowerCase().startsWith(article + ":")
+					|| key.startsWith(articleKey + ":source:")) { continue; }
+				const saved = readCache(key);
+				if (saved?.schema !== 1 || saved.generation !== generation || !Array.isArray(saved.results)) { continue; }
+				let data;
+				try { data = JSON.parse(saved.fingerprint); } catch (_) { continue; }
+				const label = typeof data?.[1] === "string" && data[1].match(articleLabel)?.[1];
+				if (!label || normalizedArticle(label).toLowerCase() !== article || !Array.isArray(data[2])) { continue; }
+				for (const [j, source] of data[2].entries()) {
+					if (typeof source?.number !== "string" || (source.amending && typeof source.reference !== "string")) { continue; }
+					const result = saved.results[j];
+					const sourceKey = sourceCacheKey(articleKey, source);
+					if (result && (!results.has(sourceKey) || (results.get(sourceKey).partial && !result.partial))) {
+						results.set(sourceKey, result);
+					}
+				}
+			}
+		} catch (_) {}
+		return results;
+	}
+
+	function recheckLegacyResult(eli, source, result) {
+		if (!source.amending && /\/2022A32058\/justel\/?$/i.test(eli)) { return true; }
+		return result.dossiers.some(dossier => {
+			if (dossier.unverified) { return true; }
+			const query = new URL(dossier.url).searchParams;
+			return query.get("legislat") === "55" && query.get("dossierID") === "1806";
+		});
+	}
+
 	BJ.clearLegislativeCache = function(eli) {
 		BJ.resetLegislativeRequests?.();
 		try {
@@ -119,13 +160,15 @@ window.BJ = window.BJ || {};
 		return links.flatMap(link => {
 			const url = BJ.legislativeURL(link?.url);
 			if (!url || typeof link?.label !== "string") { return []; }
-			return [{label: link.label, url, passages: link.passages, unverified: link.unverified === true}];
+			const snapshot = BJ.legislativeURL(link.snapshot);
+			return [{label: link.label, url, passages: link.passages, unverified: link.unverified === true,
+				snapshot: snapshot?.startsWith("https://web.archive.org/") ? snapshot : undefined}];
 		});
 	}
 
 	function normalizeResult(result) {
 		return {
-			dossiers: validLinks(result.dossiers).map(({label, url, unverified}) => ({label, url, unverified})),
+			dossiers: validLinks(result.dossiers).map(({label, url, unverified, snapshot}) => ({label, url, unverified, snapshot})),
 			documents: validLinks(result.documents).map(({label, url, passages}) => ({
 				label, url, passages: validLinks(passages).map(({label, url}) => ({label, url}))
 			})),
@@ -141,7 +184,8 @@ window.BJ = window.BJ || {};
 			const passages = byURL([...(documents.get(document.url)?.passages || []), ...document.passages]);
 			documents.set(document.url, {...document, passages: [...passages.values()]});
 		}
-		const dossiers = byURL([...previous.dossiers, ...latest.dossiers]);
+		const checkedSenate = latest.documents.some(doc => doc.label.startsWith("Sénat "));
+		const dossiers = byURL([...previous.dossiers.filter(d => !checkedSenate || !d.unverified), ...latest.dossiers]);
 		return {partial: true, dossiers: [...dossiers.values()], documents: [...documents.values()]};
 	}
 
@@ -164,6 +208,37 @@ window.BJ = window.BJ || {};
 		return ul;
 	}
 
+	function renderDocument(li, item) {
+		const heading = linked(item);
+		heading.className = "legislation-document";
+		li.append(heading);
+		const original = BJ.archivedSenateURL(item.url);
+		if (original) {
+			heading.append(" · Wayback Machine");
+			li.append(" · ", linked({label: "Senate PDF", url: original.href}));
+		}
+		if (!item.passages.length) { return; }
+
+		// Passage labels in saved searches use "section · art. n · p. n".
+		// Keep the full label accessible when only the page is linked.
+		const rows = document.createElement("section");
+		rows.className = "legislation-passages";
+		for (const passage of item.passages) {
+			const fields = passage.label.split(" · ");
+			const page = /^p\. \d+$/.test(fields.at(-1)) ? fields.pop() : "HTML";
+			const article = fields.at(-1)?.startsWith("art. ") ? fields.pop() : "";
+			const caption = document.createElement("span");
+			caption.textContent = fields.join(" · ");
+			const number = document.createElement("span");
+			number.textContent = article;
+			const link = linked(passage);
+			link.textContent = page;
+			link.setAttribute("aria-label", passage.label);
+			rows.append(caption, number, link);
+		}
+		li.append(rows);
+	}
+
 	function renderResult(content, result) {
 		content.replaceChildren();
 		const dossiers = result.dossiers.filter(d => !d.unverified);
@@ -178,21 +253,16 @@ window.BJ = window.BJ || {};
 			content.append(p);
 		}
 		if (result.documents.length) {
-			content.append(list(result.documents, (li, item) => {
-				li.append(linked(item));
-				if (!item.passages.length) { return; }
-				li.append(" — ");
-				for (const [i, passage] of item.passages.entries()) {
-					if (i) { li.append(", "); }
-					li.append(linked(passage));
-				}
-			}));
+			content.append(list(result.documents, renderDocument));
 		}
 		if (manual.length) {
 			const details = document.createElement("details");
 			const summary = document.createElement("summary");
 			summary.textContent = "Senate documents to check manually (" + manual.length + ")";
-			details.append(summary, list(manual, (li, item) => li.append(linked(item))));
+			details.append(summary, list(manual, (li, item) => {
+				li.append(linked(item));
+				if (item.snapshot) { li.append(" · ", linked({label: "Wayback Machine", url: item.snapshot})); }
+			}));
 			content.append(details);
 		}
 		if (!result.documents.some(doc => doc.passages.length)) {
@@ -223,11 +293,18 @@ window.BJ = window.BJ || {};
 		}
 
 		function addPanel(article, node, reflex) {
-			const {eli, lastUpdate} = ctx.act;
+			const {eli} = ctx.act;
 			const details = document.createElement("details");
 			details.className = "article-legislation";
 			const summary = document.createElement("summary");
 			summary.textContent = "Legislative history";
+			const info = document.createElement("span");
+			info.className = "legislation-info";
+			info.title = "Matches are estimated from the wording and numbering of each draft. Check the linked passages against the original documents.";
+			info.setAttribute("role", "img");
+			info.setAttribute("aria-label", info.title);
+			info.textContent = "i";
+			summary.append(info);
 			const body = document.createElement("section");
 			body.className = "article-legislation-body";
 			details.append(summary, body);
@@ -235,18 +312,22 @@ window.BJ = window.BJ || {};
 			let sources, groups, status, retry;
 			let results = [];
 			let running = false, started = false;
-			const key = cachePrefix(eli) + normalizedArticle(node.text.match(articleLabel)[1]) + ":" + node.id;
+			const number = normalizedArticle(node.text.match(articleLabel)[1]).toLowerCase();
+			const articleKey = cachePrefix(eli) + number;
 
 			function renderSources() {
-				const note = document.createElement("p");
-				note.textContent = "Matches are estimated from the wording and numbering of each draft. Check the linked passages against the original documents.";
 				status = document.createElement("p");
 				status.setAttribute("role", "status");
 				status.className = "article-legislation-status";
-				body.append(note, status);
+				body.append(status);
 
 				const acts = new Map();
 				groups = sources.map(source => {
+					const output = document.createElement("section");
+					if (sources.length === 1 && !source.amending) {
+						body.append(output);
+						return output;
+					}
 					let section = acts.get(source.reference);
 					if (!section) {
 						section = document.createElement("section");
@@ -261,7 +342,6 @@ window.BJ = window.BJ || {};
 					const number = document.createElement("p");
 					number.className = "article-legislation-number";
 					number.textContent = "Article " + source.number;
-					const output = document.createElement("section");
 					subsection.append(number, output);
 					section.append(subsection);
 					return output;
@@ -285,23 +365,34 @@ window.BJ = window.BJ || {};
 				running = true;
 				retry.hidden = true;
 				status.textContent = "Looking up parliamentary documents…";
-				const fingerprint = JSON.stringify([lastUpdate, node.text, sources.map(({text, ...source}) => source)]);
 				const generation = await readReset(eli);
 				if (currentRevision !== revision) { return; }
-				const cache = generation === undefined ? null : readCache(key);
-				if (cache?.schema === cacheSchema && cache.generation === generation
-					&& cache.fingerprint === fingerprint && Array.isArray(cache.results)) {
-					sources.forEach((_, i) => {
-						const saved = cache.results[i];
-						if (saved && !results[i]) {
-							results[i] = normalizeResult(saved);
+				const keys = sources.map(source => sourceCacheKey(articleKey, source));
+				const recheck = new Set();
+				if (generation !== undefined) {
+					let legacy;
+					keys.forEach((key, i) => {
+						if (results[i]) { return; }
+						const cached = readCache(key);
+						const current = cached?.schema === cacheSchema && cached.generation === generation && cached.result;
+						if (!current) { legacy ??= legacyArticleResults(articleKey, number, generation); }
+						const result = current || legacy?.get(key);
+						if (result) {
+							results[i] = normalizeResult(result);
+							if (!current && recheckLegacyResult(eli, sources[i], results[i])) {
+								results[i].partial = true;
+								recheck.add(i);
+							}
 							renderResult(groups[i], results[i]);
+							if (!current) {
+								writeCache(key, {schema: cacheSchema, generation, result: results[i]});
+							}
 						}
 					});
 				}
 
 				for (const [i, source] of sources.entries()) {
-					if (results[i] && (!results[i].partial || !isRetry)) { continue; }
+					if (results[i] && (!results[i].partial || (!isRetry && !recheck.has(i)))) { continue; }
 					status.textContent = `Searching parliamentary documents (${i + 1}/${sources.length})…`;
 					try {
 						const result = await BJ.findLegislation(source, message => {
@@ -314,11 +405,10 @@ window.BJ = window.BJ || {};
 						// much longer, and the reader may navigate away meanwhile.
 						const latestReset = await readReset(eli);
 						if (currentRevision !== revision) { return; }
-						if (generation !== undefined && generation === latestReset) {
-							const saved = results.map(r => r && (!r.partial || r.dossiers.length || r.documents.length) ? r : null);
-							if (saved.some(Boolean)) {
-								writeCache(key, {schema: cacheSchema, generation, fingerprint, results: saved});
-							}
+						const saved = results[i];
+						if (generation !== undefined && generation === latestReset
+							&& (!saved.partial || saved.dossiers.length || saved.documents.length)) {
+							writeCache(keys[i], {schema: cacheSchema, generation, result: saved});
 						}
 					} catch (_) {
 						if (currentRevision !== revision) { return; }

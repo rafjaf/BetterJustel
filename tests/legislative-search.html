@@ -30,6 +30,9 @@
 	check("Grouped report headings work and inline references do not", matches[4].includes("84 et 85") && matches[5].includes("81–86"));
 	check("A repeated cross-reference alone does not qualify", !links(source,
 		doc("report", "Article 12\nVoir l’article 88 et l’article 88, § 2."), doc("opinion", "Art. 880\nAutre question.")).length);
+	check("Wording under a different amendment heading cannot override an established bill number",
+		links(source, bill, doc("amendment", "Art. 121\nPar dérogation à l’article 84.\n" + text))
+			.every(label => !label.startsWith("Amendement")));
 	check("An unrelated joint proposal cannot match by number", !links(source,
 		{...doc("bill", "Article 88\nDivers", "PROPOSITION DE LOI\nArt. 88\nAutre sujet."), joined: true}).length);
 	const joint = {...doc("bill", "Article 2071/23\nDiscussion", "PROPOSITION DE LOI\nArt. 2071/23. Autre titre\n" + text), joined: true};
@@ -41,6 +44,25 @@
 		late.length === 2 && late.every(l => l.includes("79/2")));
 	check("Walloon sub-article amendment instruction", links({number: "2", text},
 		doc("amendment", "Amendement n° 1\nDans l’article 9, alinéa 1er, sub article 2 du projet de décret")).length === 1);
+	const book5 = {number: "5.127", text};
+	const bookBill = doc("bill", "DÉVELOPPEMENTS\nArt. 5 127\nUn commentaire.", "PROPOSITION DE LOI\nArt. 5.127. Responsabilité\n" + text);
+	const jointReport = doc("report", "Art. 1.8. Représentation\nUne observation.", "Art. 5.127. Responsabilité\nAdopté.");
+	const bookOpinion = doc("opinion", "Article 2\nArticle 5 127 proposé du Code civil\nUne observation.");
+	const bookAmendment = doc("amendment", "N° 4 DE M. GEENS ET CONSORTS\nArt. 2\nApporter les modifications suivantes:\n" +
+		"1° dans l’article 5.1 proposé, remplacer les mots suivants.\n2° dans l’alinéa 1 de l’article 5.127 proposé, supprimer certains mots.\n" +
+		"l’article 5.225 du Code civil”;\nJUSTIFICATION\nDans l’article 5.89 proposé, le même terme est défini.");
+	const bookMatches = links(book5, bookBill, jointReport, bookOpinion, bookAmendment);
+	check("Civil Code book articles match commentary, joint reports, opinions and nested amendments",
+		bookMatches.join("\n") === ["Commentaire · art. 5.127 · p. 1", "Projet · art. 5.127 · p. 2", "Rapport · art. 5.127 · p. 2",
+			"Avis du Conseil d’État · art. 5.127 · p. 1", "Amendement · art. 5.127 · p. 1"].join("\n"));
+	check("A shared report can match Book 1 directly, and amendment references do not target the other provisions",
+		links({number: "1.8", text}, jointReport)[0]?.includes("1.8 · p. 1") &&
+		["5.12", "5.89", "5.225"].every(number => !links({number, text}, bookAmendment).length));
+	const book1Bill = doc("bill", "Introduction", "PROPOSITION DE LOI\nArt. 1 .8. Représentation\n" + text);
+	check("A different book with shared wording does not displace a matching main proposal",
+		links({number: "1.8", text}, book1Bill, {...bookBill, joined: true},
+			doc("amendment", "Art. 2\nDans l’article 1 .8 proposé, apporter les modifications suivantes."))
+			.join() === "Projet · art. 1.8 · p. 2,Amendement · art. 1.8 · p. 1");
 	check("Untrusted origins and protocols are rejected", !BJ.legislativeURL("javascript:alert(1)") &&
 		!BJ.legislativeURL("https://www.senate.be.example.org/www/") && !BJ.legislativeURL("https://www.dekamer.be/other"));
 
@@ -55,25 +77,45 @@
 	const directory = `<table><tr><td onclick="document.location.href='?page=parlement&amp;c=detail_get&amp;d=detail&amp;docid=45394'">Chambre</td><td>2012/13</td><td>2463</td></tr></table>`;
 	const chamber = `<table><tr><td><a href="/FLWB/PDF/53/2463/53K2463001.pdf">53K2463001</a> Projet de loi</td></tr>
 	<tr><td><a href="http://www.senate.be/www/?MIval=dossier&amp;LEG=3&amp;NR=27&amp;LANG=fr">51S0027001</a>Proposition de loi</td></tr></table>`;
-	let failPDF = false;
+	let failPDF = false, archived = false, referral = false, unavailable = false;
 	window.chrome = {runtime: {async sendMessage({url}) {
 		requests.push(url);
 		const params = new URL(url).searchParams;
 		const id = params.get("docid");
 		const html = html => ({url, html});
+		if (url.startsWith("https://archive.org/")) {
+			const target = params.get("url");
+			const closest = archived && {available: true, status: "200", url: "http://web.archive.org/web/20260416140824/" + target};
+			return html(JSON.stringify({archived_snapshots: {closest}}));
+		}
+		if (archived && url.startsWith("https://www.senate.be/")) {
+			return params.has("MIvalObj") ? {error: "403"} : html("<p>Verification required</p>");
+		}
+		if (url.startsWith("https://web.archive.org/")) {
+			if (unavailable) { return {error: "503"}; }
+			if (!archived) { return {error: "No capture"}; }
+			url = url.replace(/\/web\/\d+id_/, "/web/20260416140824id_").replace("www.senate.be", "senate.be");
+		}
 		if (id === "124865" && params.get("tab") === "parlement") { return html("<b>Disabled</b>"); }
-		if (id === "124865") { return html('<a href="?tab=articles&docid=111">02/05/2019</a><a href="?tab=articles&docid=124855">11/07/2013</a>'); }
+		if (id === "124865") { return html('<a href="?tab=articles&docid=111">02/05/2019</a><a href="?tab=articles&docid=124855">11/07/2013</a>'
+			+ '<a title="Loi portant le livre 1er" href="?docid=1001">28/04/2022</a><a title="Loi portant le livre 5" href="?docid=1005">28/04/2022</a>'); }
+		if (id === "1005") { return html(directory); }
 		if (id === "124855") { return html(directory); }
 		if (id === "45394") { return html('<a href="http://www.dekamer.be/kvvcr/showpage.cfm?section=flwb">Ce document sur le site de l’assemblée</a>'); }
-		if (url.includes("dekamer.be/kvvcr/")) { return html(chamber); }
+		if (url.includes("dekamer.be/kvvcr/")) {
+			return html(chamber + (referral ? '<table><tr><td><a href="/FLWB/PDF/55/1806/55K1806009.pdf">55K1806009</a> RAPPORT (RENVOI)</td></tr></table>' : ""));
+		}
+		if (url.endsWith("55K1806009.pdf")) { return {pdf: "BA=="}; }
+		if (/55K180500[47]\.pdf$/.test(url)) { return {pdf: "Ag=="}; }
 		if (params.get("MIval") === "dossier") { return html(senate); }
-		if (params.get("MIvalObj") === "50331657") { return failPDF ? {error: "blocked"} : {pdf: "AQ=="}; }
-		if (params.get("MIvalObj") === "50332607") { return {pdf: "Ag=="}; }
+		if (params.get("MIvalObj") === "50331657") { return failPDF ? {error: "blocked"} : {url, pdf: "AQ=="}; }
+		if (params.get("MIvalObj") === "50332607") { return {url, pdf: "Ag=="}; }
 		if (params.get("VOLGNR") === "1") { return html("<h2>Développements</h2><h3>Article 27</h3><p>Une explication.</p>"); }
 		if (url.endsWith("53K2463001.pdf")) { return {pdf: "Aw=="}; }
 		throw new Error("Unexpected request " + url);
 	}}};
-	window.BetterJustelPDF = {extract: async bytes => bytes[0] === 2 ? ["Art. 27\nDiscussion"] :
+	window.BetterJustelPDF = {extract: async bytes => bytes[0] === 4 ? ["DOC 55 1806/009\n(DOC 55 1805/004 et DOC 55 1805/007)"] :
+		bytes[0] === 2 ? ["Art. 27\nDiscussion"] :
 		["Développements\nArticle 27. — Compétence\nUn commentaire.", "PROPOSITION DE LOI\nArt. 27\n" + text]};
 	const wrapped = {number: "23", date: "2013-07-11", text, reflex: "http://reflex.raadvst-consetat.be/reflex/?docid=124865"};
 	const find = () => BJ.findLegislation(wrapped, () => {});
@@ -88,6 +130,32 @@
 	const retry = await find();
 	check("Senate HTML publication is a fallback if the PDF fails", retry.documents.some(d =>
 		d.url.includes("VOLGNR=1") && d.passages.some(p => p.url.includes("#:~:text="))));
+	BJ.resetLegislativeRequests();
+	failPDF = false;
+	archived = referral = true;
+	const fallback = await find();
+	const capture = fallback.documents[1].passages[1].url;
+	check("Blocked Senate tables and PDFs use the captured object and physical page",
+		!fallback.partial && capture.startsWith("https://web.archive.org/web/20260416140824id_/https://senate.be/") &&
+		capture.endsWith("50331657#page=2") && BJ.legislativeURL(capture) === capture);
+	check("Wayback is restricted to Senate dossier and PDF captures",
+		!BJ.legislativeURL(capture.replace("senate.be", "other.be")) &&
+		!BJ.legislativeURL(capture.replace("MIvalObj", "unrelated")) &&
+		!BJ.legislativeURL(capture.replace("id_/", "/")) &&
+		!BJ.legislativeURL("https://archive.org/wayback/available?url=https://other.be") &&
+		BJ.legislativeURL(requests.find(u => u.startsWith("https://archive.org/"))));
+	check("Referral sheet leads to both shared reports and is not itself a match",
+		fallback.documents.filter(d => d.label.startsWith("55K")).map(d => d.label).join() ===
+			"55K1805004 · Rapport,55K1805007 · Rapport");
+	await BJ.findLegislation({...wrapped, number: "5.127", date: "2022-04-28"}, () => {});
+	check("Same-day enabling acts are distinguished by book number",
+		requests.some(url => url.includes("docid=1005")) && !requests.some(url => url.includes("docid=1001")));
+	BJ.resetLegislativeRequests();
+	unavailable = true;
+	const offline = await find();
+	check("Failed Senate and archive requests leave direct and archived links for manual review",
+		offline.partial && offline.dossiers.some(d => d.unverified && d.url.endsWith("MIvalObj=50331657") &&
+			d.snapshot?.startsWith("https://web.archive.org/") && d.snapshot.endsWith("MIvalObj=50331657")));
 	window.searchDone = true;
 })().catch(error => { window.searchError = error.stack; console.error(error); });
 </script>

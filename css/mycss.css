@@ -1184,14 +1184,25 @@ div#content .article-has-history > .article-history-body > div:first-child {
 }
 
 /* Parliamentary sources below the article text. */
+/* The article renderer adds a trailing line break between articles.
+   The panel supplies its own spacing in both article layouts. */
+.article > br:has(+ .article-legislation),
+.article:has(> .article-legislation) > .article-current-body > br:last-child {
+	display: none;
+}
 .article-legislation {
 	grid-column: 2;
-	margin: 8px 0 14px;
-	padding-left: 11px;
-	border-left: 3px solid #7b8ea0;
+	position: relative;
+	margin: 14px 0;
+	padding-left: 14px;
 	font-size: 0.82rem;
 	line-height: 1.45;
 	color: #333;
+}
+/* The next paragraph's 9px margin does not collapse across a grid. */
+.article-has-history:has(+ .article:not(.article-has-history)) > .article-legislation:last-child,
+.article-has-history > .article-legislation:has(+ .caselaw-block) {
+	margin-bottom: 5px;
 }
 .article-legislation > summary {
 	display: list-item;
@@ -1201,8 +1212,30 @@ div#content .article-has-history > .article-history-body > div:first-child {
 	font-weight: bold;
 	color: #4a6785;
 }
+/* Extend the native summary's click target down the left edge. */
+.article-legislation > summary::before {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 11px;
+	border-left: 3px solid #7b8ea0;
+}
+.article-legislation > summary:hover::before {
+	border-color: #2a4a6b;
+}
 .article-legislation > summary:hover {
 	color: #2a4a6b;
+}
+.legislation-info {
+	display: inline-grid;
+	place-items: center;
+	width: 1.1em;
+	height: 1.1em;
+	margin-left: 0.45em;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	font: bold 0.95em/1 Georgia, serif;
+	cursor: help;
 }
 .article-legislation-body {
 	padding: 4px 0 8px;
@@ -1233,11 +1266,40 @@ div#content .article-has-history > .article-history-body > div:first-child {
 	list-style: disc;
 }
 .article-legislation-body li + li {
-	margin-top: 4px;
+	margin-top: 8px;
 }
 body.better-justel .article-legislation a {
 	color: #355b80;
 	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+body.better-justel .article-legislation a.legislation-document {
+	font-weight: 600;
+	text-decoration: none;
+}
+body.better-justel .article-legislation a.legislation-document:is(:hover, :focus-visible) {
+	text-decoration: underline;
+}
+.legislation-passages {
+	display: grid;
+	/* Reserve the same page width in every document, regardless of digit count. */
+	grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr) 4em;
+	column-gap: 0.8em;
+	max-width: 34em;
+	margin-top: 0.2em;
+	font-variant-numeric: tabular-nums;
+}
+.legislation-passages > * {
+	padding: 0.18em 0;
+}
+.legislation-passages > :nth-child(n+4) {
+	border-top: 1px solid #e1e7eb;
+}
+.legislation-passages > span:nth-child(3n+2) {
+	color: #526170;
+}
+.legislation-passages > a {
+	justify-self: end;
 }
 .article-legislation button {
 	cursor: pointer;

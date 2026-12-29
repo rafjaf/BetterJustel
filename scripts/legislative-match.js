@@ -7,6 +7,7 @@ globalThis.BJ = globalThis.BJ || {};
 	const words = text => normalize(text).match(/[a-z0-9]+/g) || [];
 	const number = s => s.toLowerCase().replace(/^(?:1er|premier)$/, "1");
 	const heading = /^art(?:icle)?s?\.?\s*(premier|unique|\d+(?:er|bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?(?:[./:-]\d+\w*)*)(?:\s*(a|et|-)\s*(\d+))?\s*\.?\s*(?:\((?:nouveau|ancien|ex)[^)]*\)|[–—:-].*|\. [a-z].*)?$/;
+	const amendmentAddress = /^(?:\d+[°o]\s*)?(?:(.*?\bsub article )|(dans |a |remplacer |supprimer |l'intitule de )?(?:(?:l'alinea|le texte|la version)\b[^;\n]*? de )?l'article )(\d+(?:[./:-]\d+\w*)*)(?!\w)/gm;
 	const stages = {
 		bill: "Projet", draft: "Avant-projet", opinion: "Avis du Conseil d’État",
 		comment: "Commentaire", report: "Rapport", amendment: "Amendement",
@@ -54,7 +55,12 @@ globalThis.BJ = globalThis.BJ || {};
 				// A quoted provision inside a modifying article is not a new
 				// heading. A draft can itself open with a quoted first article.
 				let candidate = line.replace(/ du (?:projet|decret|present decret)$/, "");
+				if (stage === "opinion") {
+					candidate = candidate.replace(/ propose du code civil\.?$/, "");
+				}
 				if (stage === "draft" && !current?.number) { candidate = candidate.replace(/^«\s*/, ""); }
+				// Chamber and Council PDFs can extract a dotted book number with a space.
+				candidate = candidate.replace(/^(art(?:icle)?\.? \d+) *(?:\. *| )(\d+)(?=\.|$)/, "$1.$2");
 				const art = candidate.match(heading);
 				if (stage === "amendment" && /^(?:amendement )?n[°or]\.?\s*\d+/.test(line)) { current = null; }
 				if (art || !current || (!current.number && current.page !== page)) {
@@ -130,6 +136,10 @@ globalThis.BJ = globalThis.BJ || {};
 		const draft = main?.draft?.number || submitted;
 		const output = [];
 		for (const {doc, blocks, bill, draft: earlier} of records) {
+			// A phrase shared by two books (e.g. ratification in 1.8 and
+			// 5.106) is weak evidence when the main proposal already matches.
+			if (doc.joined && main && original.includes(".") && bill?.number.includes(".") &&
+				bill.number.split(".")[0] !== original.split(".")[0]) { continue; }
 			const current = bill?.number || submitted;
 			const previous = earlier?.number || draft;
 			const hits = new Map();
@@ -146,6 +156,7 @@ globalThis.BJ = globalThis.BJ || {};
 				const target = b.draftComment || ["draft", "opinion"].includes(b.stage) ? previous : current;
 				const direct = b.score >= 9 && b.score >= best.get(b.stage) * 0.6;
 				const matches = contains(b, target);
+				let addressed;
 				// A heading is evidence in a structured discussion, unlike an
 				// inline citation. Require wording for unrelated joint bills,
 				// annexes and amendments inserting a new provision.
@@ -157,13 +168,18 @@ globalThis.BJ = globalThis.BJ || {};
 					case "opinion": accept = matches && available; break;
 					case "report": accept = matches && trusted; break;
 					case "amendment": {
-						// Walloon amendments often identify a target in the instruction
-						// rather than in a stand-alone heading.
-						const body = normalize(b.text);
-						const instruction = body.match(/\bsub article (\d+)/) || body.match(/(?:^|\n)(?:dans |a |remplacer |supprimer )?l'article (\d+)/);
-						const addressed = instruction && instruction[1] === target;
-						accept = trusted && ((matches && !/\(nouveau\)/i.test(b.lines[0])) || (!b.number && addressed));
-						if (direct && (b.score >= 18 || b === late)) { accept = true; }
+						// A direction can target a book article nested within the amending act.
+						const instructions = normalize(b.text).split(/^justification\b/m, 1)[0]
+							.replace(/(\d) *\. *(?=\d)/g, "$1.");
+						addressed = (!b.number || target.includes(".")) &&
+							Array.from(instructions.matchAll(amendmentAddress)).some(([, sub, direction, article]) =>
+								article === target && (!b.number || direction || sub));
+						accept = trusted && ((matches && !/\(nouveau\)/i.test(b.lines[0])) || addressed);
+						// Another amendment may repeat a long formula or derogate
+						// from this article. Respect its heading once the submitted
+						// provision is known, except for nested book provisions.
+						if (direct && (b === late || (b.score >= 18 &&
+							(!main || !b.number || matches || target.includes("."))))) { accept = true; }
 						break;
 					}
 					case "adopted": case "annex": accept = direct; break;
@@ -178,7 +194,7 @@ globalThis.BJ = globalThis.BJ || {};
 				const range = b.end ? (b.join === "et" ? " et " : "–") + b.end : "";
 				const title = b.draftComment ? "Commentaire de l’avant-projet" :
 					stage === "bill" && doc.label.includes("Proposition") ? "Proposition" : stages[stage];
-				const caption = title + (b.number ? " · art. " + b.number + range : "");
+				const caption = title + (b.number ? " · art. " + (addressed ? target : b.number + range) : "");
 				// Text fragments cannot span HTML block boundaries.
 				const snippet = b.lines.find(line => line.length > 24) || b.lines[0];
 				const fragment = doc.html ? ":~:text=" + encodeURIComponent(snippet.slice(0, 110)).replace(/-/g, "%2D")
